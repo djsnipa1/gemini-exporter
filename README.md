@@ -1,91 +1,86 @@
-# AIhub Enhenced AI对话导出增强插件
+# Gemini Chat Export Extension
 
-🚀 一键导出 Google Gemini / AI Studio 网页端的聊天对话记录，支持多种格式（TXT/JSON/Markdown），并提供智能导航目录。
+🚀 One-click export of chat conversations from the web versions of Google Gemini / AI Studio, with support for multiple formats (TXT/JSON/Markdown) and a smart navigation table of contents.
 
-**当前版本：v1.3.0**
+**Current version: v1.3.0**
 
-> **推荐使用 Chrome 插件版** 🔥  
-> 我们推出了功能更强大的 **Chrome 插件版本**，支持：
->
-> - **多平台支持**：Gemini、GPT、Grok 等主流 AI 聊天平台
-> - **对话目录增强**：智能提取对话结构，快速导航定位，支持拖拽移动
-> - **一键导出**：更稳定的导出体验，支持批量操作
-> - **持续更新**：更快的功能迭代和问题修复
->
-> 👉 [前往 AIhubEnhenced 仓库下载插件](https://github.com/Sxuan-Coder/AIhubEnhenced/releases)（支持 Chrome、Edge 等浏览器）
+## ✨ Key Features
 
----
+- **Multi-platform support**: export conversations from both [Google Gemini](https://gemini.google.com/app) and [Google AI Studio](https://aistudio.google.com/) chat pages.
+- **Smart conversation TOC**: a separate panel on the right automatically extracts your questions; click an entry to jump straight to that point in the conversation.
+- **Dark/light theme sync**: detects theme changes on the official Gemini site and switches the UI between dark and light mode in real time.
+- **Auto-scroll export**: intelligently scrolls through the entire chat interface to capture every message, so even long conversations are exported completely.
+- **Canvas content export**: export in-page Canvas/sidebar content such as code blocks and documents separately.
+- **Combined export**: export the chat conversation and Canvas content together in one click, with a unified data structure.
+- **Multiple formats**: choose from TXT, JSON and Markdown.
+- **Visual format selection**: an intuitive format switcher lets you set the export format with one click.
+- **Modern interface**: professional business color scheme with an emoji-free design for a clean, focused UI.
+- **Safe and reliable**: follows the TrustedHTML security policy and is compatible with the latest Chrome/Edge browsers.
 
-## ✨ 主要功能
+## 🛠️ Installation
 
-- **多平台支持**：同时支持 [Google Gemini](https://gemini.google.com/app) 与 [Google AI Studio](https://aistudio.google.com/) 聊天页面的对话导出。
-- **智能对话目录**：新增右侧独立目录面板，自动提取用户提问，点击即可快速跳转定位对话位置。
-- **深浅色主题同步**：智能感应 Gemini 官方网页主题变化，UI 界面实时同步切换深色/浅色模式。
-- **自动滚动导出**：智能滚动整个聊天界面，完整捕获所有对话记录，支持长对话完整导出。
-- **Canvas 内容导出**：单独导出代码块、文档等网页内 Canvas/侧边栏内容。
-- **组合导出功能**：一键同时导出聊天对话和 Canvas 内容，数据结构统一。
-- **多格式支持**：支持 TXT、JSON、Markdown 三种导出格式。
-- **可视化格式选择**：直观的格式切换开关，一键设定导出目标格式。
-- **现代化界面**：采用专业商务配色，无 Emoji 设计，保持界面纯净专业。
-- **安全可靠**：遵循 TrustedHTML 安全策略，兼容最新版 Chrome/Edge 浏览器。
+1. Install a userscript manager such as [Tampermonkey](https://www.tampermonkey.net/).
+2. Download and copy the contents of [gemini_chat_export.user.js](https://raw.githubusercontent.com/Sxuan-Coder/gemini_chat_export/main/gemini_chat_export.user.js).
+3. Create a new script in Tampermonkey and paste the code.
+4. Save and enable the script.
 
-## 🛠️ 安装方法
+## 🧪 Development
 
-### Chrome 插件版（推荐）
+A zero-dependency dev server is included. It serves a fixture page that mimics the Gemini and AI Studio DOM, loads the userscript directly from disk, and reloads the page whenever you edit the script or fixture.
 
-1. 下载 [chrome插件](https://github.com/Sxuan-Coder/AIhubEnhenced/releases) 插件包
-2. 打开浏览器扩展管理页面（Chrome: `chrome://extensions/` | Edge: `edge://extensions/`）
-3. 开启右上角的"开发者模式"
-4. 将下载的 ZIP 压缩包直接拖拽到扩展管理页面即可完成安装
+```bash
+npm run dev
+```
 
-### 用户脚本版
+- Gemini fixture: <http://localhost:5173/>
+- AI Studio fixture: <http://localhost:5173/?aistudio>
+- `npm run check` runs a syntax check on the userscript.
 
-1. 安装浏览器扩展管理器（如 [Tampermonkey](https://www.tampermonkey.net/)）
-2. 下载并复制 [gemini_chat_export.user.js](https://raw.githubusercontent.com/Sxuan-Coder/gemini_chat_export/main/gemini_chat_export.user.js) 脚本内容
-3. 在 Tampermonkey 中创建新脚本并粘贴代码
-4. 保存并启用脚本
+The export panel appears about 2.5 seconds after the page loads (the script's own startup delay). Downloads triggered by the export buttons go to your normal downloads folder. Set `PORT` to use a different port, e.g. `PORT=3000 npm run dev`.
 
-## 📖 使用教程
+For a more full-featured userscript toolchain with HMR and metadata generation, [vite-plugin-monkey](https://github.com/lisonge/vite-plugin-monkey) is another option, but it expects a Vite project rather than a single standalone file.
 
-### 基础使用
+## 📖 How to Use
 
-1. 打开 [Google Gemini](https://gemini.google.com/app) 或 [Google AI Studio](https://aistudio.google.com/) 聊天页面
-2. 在页面右侧点击 **"<"** 按钮展开导出面板。
-3. **格式选择**：在面板顶部点击切换 TXT / JSON / MD 格式。
-4. **功能选择**：
-   - **滚动导出对话**：自动滚动并捕获所有聊天记录。
-   - **导出 Canvas**：仅导出当前页面的代码块和文档。
-   - **一键导出对话+Canvas**：最完整的备份方案，包含对话和所有附件内容。
+### Basics
 
-### 进阶功能：对话目录
+1. Open a chat page on [Google Gemini](https://gemini.google.com/app) or [Google AI Studio](https://aistudio.google.com/).
+2. Click the **"<"** button on the right side of the page to expand the export panel.
+3. **Choose a format**: click the switcher at the top of the panel to toggle between TXT / JSON / MD.
+4. **Choose an action**:
+   - **Scroll & export conversation**: automatically scrolls and captures the entire chat history.
+   - **Export Canvas**: exports only the code blocks and documents on the current page.
+   - **One-click export conversation + Canvas**: the most complete backup option, including the conversation and all attached content.
 
-- **实时索引**：脚本会自动分析当前对话，提取用户提问并显示在右侧独立的目录面板中。
-- **快速跳转**：点击目录中的条目，页面将自动滚动到对应的对话位置。
-- **独立显示**：目录面板独立于导出按钮侧边栏，即使隐藏了侧边栏，目录依然可以保持显示（如果需要）。
+### Advanced: Conversation TOC
 
-### 主题同步
+- **Real-time indexing**: the script automatically analyzes the current conversation, extracts your questions and displays them in a separate TOC panel on the right.
+- **Quick jump**: click an entry in the TOC and the page scrolls to the corresponding conversation.
+- **Independent display**: the TOC panel is separate from the export sidebar, so it can stay visible even when the sidebar is hidden (if you want it to).
 
-- 脚本会自动检测 Gemini 官方页面的背景色亮度。
-- 当你在 Gemini 设置中切换主题时，导出面板和目录的颜色会自动跟随调整。
+### Theme sync
 
-## 📁 导出格式说明
+- The script automatically detects the background brightness of the official Gemini page.
+- When you switch themes in Gemini settings, the export panel and TOC colors adjust to match.
 
-- **Markdown (推荐)**：结构最清晰。
-- **JSON**：标准结构化数据，适合导入到其他工具或进行数据分析。
-- **TXT**：最通用的纯文本格式，包含清晰的分隔线。
+## 📁 Export Formats
 
-## 🔧 故障排除
+- **Markdown (recommended)**: the clearest structure.
+- **JSON**: standard structured data, ideal for importing into other tools or for data analysis.
+- **TXT**: the most universal plain-text format, with clear separator lines.
 
-- **导出不完整**：建议在开始导出前，手动向上滚动一段距离，或调整 `SCROLL_DELAY_MS` 为更高值（如 1500）。
-- **按钮没出现**：请确保 Tampermonkey 脚本已启用，并刷新页面。
-- **目录未更新**：如果对话内容较多，目录可能存在短暂延迟（约 200ms），稍等即可。
+## 🔧 Troubleshooting
 
-## 📄 许可证
+- **Incomplete export**: before starting, try scrolling up manually a bit, or increase `SCROLL_DELAY_MS` to a higher value (e.g. 1500).
+- **Button doesn't appear**: make sure the Tampermonkey script is enabled, then refresh the page.
+- **TOC not updating**: long conversations may cause a brief delay (about 200 ms) — just wait a moment.
 
-本项目基于 Apache 2.0 许可证开源。
+## 📄 License
 
-开源地址：[https://github.com/Sxuan-Coder/gemini_chat_export](https://github.com/Sxuan-Coder/gemini_chat_export)
+This project is open source under the Apache 2.0 License.
+
+Source code: [https://github.com/Sxuan-Coder/gemini_chat_export](https://github.com/Sxuan-Coder/gemini_chat_export)
 
 ---
 
-💡 **提示**：本脚本旨在方便用户备份个人聊天记录，请勿用于非法抓取他人隐私数据。
+💡 **Note**: This script is intended to help users back up their own chat history. Please do not use it to illegally scrape other people's private data.

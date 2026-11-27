@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Gemini — dev fixture</title>
+	<style>
+		:root { color-scheme: dark; }
+		body {
+			margin: 0;
+			font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+			background: #1b1c20;
+			color: #e8eaed;
+		}
+		header {
+			padding: 12px 20px;
+			background: #2a2b30;
+			border-bottom: 1px solid #3c4043;
+		}
+		header strong { margin-right: 12px; }
+		header a { color: #8ab4f8; margin-right: 12px; }
+		header .muted { color: #9aa0a6; }
+		main { padding: 20px 24px 80px; max-width: 1100px; }
+		h2 { font-size: 15px; margin: 28px 0 10px; color: #9aa0a6; }
+		#chat-history, .chat-scrollable-container {
+			max-height: 55vh;
+			overflow-y: auto;
+			padding: 12px;
+			border: 1px solid #3c4043;
+			border-radius: 12px;
+			background: #202124;
+		}
+		.conversation-container, ms-chat-turn {
+			display: block;
+			margin-bottom: 18px;
+			padding: 12px 14px;
+			border-radius: 10px;
+			background: #292a2d;
+		}
+		.user-query .query-text-line, .chat-turn-container.user .turn-content {
+			font-weight: 600;
+			color: #c58af9;
+		}
+		.model-response-text .markdown, .chat-turn-container.model ms-cmark-node {
+			white-space: pre-wrap;
+		}
+		model-thoughts .thoughts-body, .thought-container .mat-expansion-panel-body {
+			color: #9aa0a6;
+			font-style: italic;
+			margin-bottom: 8px;
+		}
+		.turn-content > ms-prompt-chunk { display: block; margin-top: 6px; }
+		pre {
+			padding: 12px;
+			border-radius: 8px;
+			background: #17181b;
+			overflow: auto;
+		}
+		.view-line { font: 13px/18px ui-monospace, monospace; white-space: pre; }
+		immersive-panel {
+			display: block;
+			padding: 12px;
+			border: 1px solid #3c4043;
+			border-radius: 10px;
+			background: #202124;
+		}
+		mat-button-toggle-group { display: block; margin-bottom: 10px; }
+		mat-button-toggle { display: inline-block; padding: 4px 10px; color: #9aa0a6; }
+		mat-button-toggle.mat-button-toggle-checked { color: #8ab4f8; border-bottom: 2px solid #8ab4f8; }
+		.answer-block { color: #bdc1c6; }
+	</style>
+</head>
+<body>
+	<header>
+		<strong>Userscript dev fixture</strong>
+		<a href="/">Gemini layout</a>
+		<a href="/?aistudio">AI Studio layout</a>
+		<span class="muted">The export panel appears ~2.5s after load. Edit the userscript to auto-reload.</span>
+	</header>
+
+	<main>
+		<div id="chat-history">
+			<div class="conversation-container">
+				<user-query><div class="query-text-line">How do I export a Gemini conversation?</div></user-query>
+				<model-response>
+					<div class="response-container-content">
+						<model-thoughts><div class="thoughts-body">The user wants a backup workflow; mention scroll export and Markdown.</div></model-thoughts>
+						<div class="model-response-text"><div class="markdown">Use the export panel on the right. Pick a format first: Markdown keeps the clearest structure, JSON is best for further processing, and TXT is the most portable. Then choose one of the three export actions.</div></div>
+					</div>
+				</model-response>
+			</div>
+
+			<div class="conversation-container">
+				<user-query><div class="query-text-line">What does the combined export include?</div></user-query>
+				<model-response>
+					<div class="response-container-content">
+						<div class="model-response-text"><div class="markdown">It includes the full conversation plus any Canvas or code-block content found on the page, in a single file. This is the most complete backup option and is useful when a reply contains generated code that you want to keep alongside the dialogue.</div></div>
+					</div>
+				</model-response>
+			</div>
+
+			<div class="conversation-container">
+				<user-query><div class="query-text-line">Why is my export missing the first messages?</div></user-query>
+				<model-response>
+					<div class="response-container-content">
+						<div class="model-response-text"><div class="markdown">The exporter scrolls through the chat and collects messages as they appear. If the first messages are missing, scroll to the top manually before starting, or increase SCROLL_DELAY_MS so each step has more time to settle. Long conversations with lazy loading benefit from a larger delay.</div></div>
+					</div>
+				</model-response>
+			</div>
+
+			<div class="conversation-container">
+				<user-query><div class="query-text-line">Can I navigate long chats quickly?</div></user-query>
+				<model-response>
+					<div class="response-container-content">
+						<div class="model-response-text"><div class="markdown">Yes. The conversation table of contents on the right lists every user question. Click any entry to jump to that point in the chat. You can drag the panel to a different corner or collapse it if it gets in the way.</div></div>
+					</div>
+				</model-response>
+			</div>
+
+			<div class="conversation-container">
+				<user-query><div class="query-text-line">Does the panel follow the site theme?</div></user-query>
+				<model-response>
+					<div class="response-container-content">
+						<div class="model-response-text"><div class="markdown">It does. The panel watches the page background and color-scheme, then switches between dark and light styles automatically when you change the theme in settings.</div></div>
+					</div>
+				</model-response>
+			</div>
+
+			<div class="conversation-container">
+				<user-query><div class="query-text-line">One last long answer for scrolling</div></user-query>
+				<model-response>
+					<div class="response-container-content">
+						<div class="model-response-text"><div class="markdown">This final reply exists mainly to give the scroll container enough height to exercise incremental collection. The exporter repeatedly scrolls down, extracts any newly visible conversation containers, and keeps a map of collected messages until it reaches the bottom or the attempt limit. Duplicate messages are removed before the file is written, so repeated passes over the same content do not produce repeated entries in the final output.</div></div>
+					</div>
+				</model-response>
+			</div>
+		</div>
+
+		<div id="aistudio-root">
+			<div class="chat-scrollable-container">
+				<ms-chat-turn>
+					<div class="chat-turn-container user"><div class="turn-content"><ms-cmark-node>Summarize this project for me.</ms-cmark-node></div></div>
+				</ms-chat-turn>
+				<ms-chat-turn>
+					<div class="chat-turn-container model">
+						<div class="thought-container"><div class="mat-expansion-panel-body">Checking the project structure first.</div></div>
+						<div class="turn-content"><ms-prompt-chunk><ms-cmark-node>It is a browser userscript that exports Gemini and AI Studio chats.</ms-cmark-node></ms-prompt-chunk></div>
+					</div>
+				</ms-chat-turn>
+				<ms-chat-turn>
+					<div class="chat-turn-container user"><div class="turn-content"><ms-cmark-node>Which formats does it support?</ms-cmark-node></div></div>
+				</ms-chat-turn>
+				<ms-chat-turn>
+					<div class="chat-turn-container model">
+						<div class="turn-content"><ms-prompt-chunk><ms-cmark-node>TXT, JSON, and Markdown. Pick one in the panel before exporting.</ms-cmark-node></ms-prompt-chunk></div>
+					</div>
+				</ms-chat-turn>
+				<ms-chat-turn>
+					<div class="chat-turn-container user"><div class="turn-content"><ms-cmark-node>Thanks, that is all.</ms-cmark-node></div></div>
+				</ms-chat-turn>
+			</div>
+		</div>
+
+		<h2>Canvas / code fixture</h2>
+		<immersive-panel>
+			<mat-button-toggle-group>
+				<mat-button-toggle>Preview</mat-button-toggle>
+				<mat-button-toggle class="mat-button-toggle-checked"><button>Code</button></mat-button-toggle>
+			</mat-button-toggle-group>
+			<div class="monaco-editor">
+				<div class="monaco-scrollable-element">
+					<div class="view-lines lines-content">
+						<div class="view-line" style="top:0px">function greet(name) {</div>
+						<div class="view-line" style="top:18px">  return `Hello, ${name}!`;</div>
+						<div class="view-line" style="top:36px">}</div>
+					</div>
+				</div>
+			</div>
+		</immersive-panel>
+
+		<code-block>
+			<pre><code>const answer = 42;
+console.log(answer);</code></pre>
+		</code-block>
+	</main>
+</body>
+</html>

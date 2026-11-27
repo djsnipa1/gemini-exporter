@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Gemini 聊天对话增强脚本
+// @name         Gemini Chat Export Extension
 // @namespace    http://tampermonkey.net/
 // @version      1.3.0
-// @description  一键导出 Google Gemini / AI Studio 的网页端对话聊天记录为 JSON / TXT / Markdown 文件，支持对话内目录导航。
+// @description  One-click export of Google Gemini / AI Studio web chat conversations to JSON / TXT / Markdown files, with in-conversation TOC navigation.
 // @author       sxuan
 // @match        https://gemini.google.com/app*
 // @match        https://gemini.google.com/u/*/app*
@@ -18,7 +18,7 @@
 (function () {
 	'use strict';
 
-	// TrustedTypes 策略引用
+	// TrustedTypes policy reference
 	let trustedHTMLPolicy = null;
 
 	if (window.trustedTypes && window.trustedTypes.createPolicy) {
@@ -40,7 +40,7 @@
 					createScriptURL: (string) => string
 				});
 			} catch (e2) {
-				console.warn('TrustedTypes 策略创建失败，使用 DOM API 替代', e2);
+				console.warn('Failed to create a TrustedTypes policy; falling back to the DOM API', e2);
 			}
 		}
 	}
@@ -81,30 +81,34 @@
 			const fragment = range.createContextualFragment(html);
 			element.appendChild(fragment);
 		} catch (e) {
-			console.warn('safeSetInnerHTML 回退到纯文本', e);
+			console.warn('safeSetInnerHTML falling back to plain text', e);
 			element.textContent = html.replace(/<[^>]*>/g, '');
 		}
 	};
 
-	// --- 全局配置常量 ---
+	// --- Global configuration constants ---
 	window.__GEMINI_EXPORT_FORMAT = window.__GEMINI_EXPORT_FORMAT || 'txt';
-	const buttonTextStartScroll = "滚动导出对话";
-	const buttonTextStopScroll = "停止滚动";
-	const buttonTextProcessingScroll = "处理滚动数据...";
-	const successTextScroll = "滚动导出对话成功!";
-	const errorTextScroll = "滚动导出失败";
+	const buttonTextStartScroll = "Export conversation (scroll)";
+	const buttonTextStopScroll = "Stop scrolling";
+	const buttonTextProcessingScroll = "Processing scroll data...";
+	const successTextScroll = "Conversation export successful!";
+	const errorTextScroll = "Conversation export failed";
 
-	const buttonTextCanvasExport = "导出Canvas";
-	const buttonTextCanvasProcessing = "处理Canvas数据...";
-	const successTextCanvas = "Canvas 导出成功!";
-	const errorTextCanvas = "Canvas 导出失败";
+	const buttonTextCanvasExport = "Export Canvas";
+	const buttonTextCanvasProcessing = "Processing Canvas data...";
+	const successTextCanvas = "Canvas export successful!";
+	const errorTextCanvas = "Canvas export failed";
 
-	const buttonTextCombinedExport = "一键导出对话+Canvas";
-	const buttonTextCombinedProcessing = "处理组合数据...";
-	const successTextCombined = "组合导出成功!";
-	const errorTextCombined = "组合导出失败";
+	const buttonTextCombinedExport = "Export conversation + Canvas";
+	const buttonTextCombinedProcessing = "Processing combined data...";
+	const successTextCombined = "Combined export successful!";
+	const errorTextCombined = "Combined export failed";
 
 	const exportTimeout = 3000;
+
+	// Keep the side panel inside the viewport, reserving space for the toggle button.
+	const PANEL_MAX_WIDTH = 400;
+	const TOGGLE_GUTTER = 44;
 
 	const SCROLL_DELAY_MS = 1000;
 	const MAX_SCROLL_ATTEMPTS = 300;
@@ -113,7 +117,7 @@
 
 	if (!window.__GEMINI_EXPORT_FORMAT) { window.__GEMINI_EXPORT_FORMAT = 'txt'; }
 
-	// --- 脚本内部状态变量 ---
+	// --- Internal script state ---
 	let isScrolling = false;
 	let collectedData = new Map();
 	let scrollCount = 0;
@@ -146,6 +150,11 @@
 
 	function delay(ms) {
 		return new Promise(resolve => setTimeout(resolve, ms));
+	}
+
+	// On narrow screens shrink the panel so the toggle button stays on-screen.
+	function getSidePanelWidth() {
+		return Math.max(0, Math.min(PANEL_MAX_WIDTH, window.innerWidth - TOGGLE_GUTTER));
 	}
 
 	function parseRgbColor(colorString) {
@@ -307,7 +316,7 @@
 	}
 
 	function getProjectName() {
-		// AI Studio: 优先使用页面中第一条用户消息作为项目名
+		// AI Studio: prefer the first user message on the page as the project name
 		if (location.hostname.includes('aistudio.google.com')) {
 			try {
 				const firstUserTurn = document.querySelector('ms-chat-turn .chat-turn-container.user .turn-content ms-cmark-node');
@@ -319,7 +328,7 @@
 				if (document.title && document.title.trim() && !/^new chat$/i.test(document.title.trim())) {
 					return `AiStudio_${document.title.trim().replace(/[\\/:\*\?"<>\|]/g, '_')}`;
 				}
-			} catch (e) { console.warn('AI Studio 项目名提取失败', e); }
+			} catch (e) { console.warn('Failed to extract the AI Studio project name', e); }
 			return "AiStudioChat";
 		}
 		try {
@@ -329,7 +338,7 @@
 				const clean = raw.substring(0, 20).replace(/[\\/:\*\?"<>\|]/g, '_');
 				if (clean) return `Gemini_${clean}`;
 			}
-		} catch (e) { console.warn('Gemini 项目名提取失败，回退 XPath', e); }
+		} catch (e) { console.warn('Failed to extract the Gemini project name; falling back to XPath', e); }
 		const xpath = "/html/body/app-root/ms-app/div/div/div/div/span/ms-prompt-switcher/ms-chunk-editor/section/ms-toolbar/div/div[1]/div/div/h1";
 		const defaultName = "GeminiChat";
 		try {
@@ -345,15 +354,15 @@
 
 
 	function getMainScrollerElement_AiStudio() {
-		console.log("尝试查找滚动容器 (用于滚动导出)...");
+		console.log("Looking for the scroll container (for scroll export)...");
 		let scroller = document.querySelector('.chat-scrollable-container');
 		if (scroller && scroller.scrollHeight > scroller.clientHeight) {
-			console.log("找到滚动容器 (策略 1: .chat-scrollable-container):", scroller);
+			console.log("Found scroll container (strategy 1: .chat-scrollable-container):", scroller);
 			return scroller;
 		}
 		scroller = document.querySelector('mat-sidenav-content');
 		if (scroller && scroller.scrollHeight > scroller.clientHeight) {
-			console.log("找到滚动容器 (策略 2: mat-sidenav-content):", scroller);
+			console.log("Found scroll container (strategy 2: mat-sidenav-content):", scroller);
 			return scroller;
 		}
 		const chatTurnsContainer = document.querySelector('ms-chat-turn')?.parentElement;
@@ -362,22 +371,22 @@
 			for (let i = 0; i < 5 && parent; i++) {
 				if (parent.scrollHeight > parent.clientHeight + 10 &&
 					(window.getComputedStyle(parent).overflowY === 'auto' || window.getComputedStyle(parent).overflowY === 'scroll')) {
-					console.log("找到滚动容器 (策略 3: 向上查找父元素):", parent);
+					console.log("Found scroll container (strategy 3: walking up parent elements):", parent);
 					return parent;
 				}
 				parent = parent.parentElement;
 			}
 		}
-		console.warn("警告 (滚动导出): 未能通过特定选择器精确找到 AI Studio 滚动区域，将尝试使用 document.documentElement。如果滚动不工作，请按F12检查聊天区域的HTML结构，并更新此函数内的选择器。");
+		console.warn("Warning (scroll export): could not precisely locate the AI Studio scroll area with the specific selectors; falling back to document.documentElement. If scrolling does not work, press F12 to inspect the chat area HTML and update the selectors in this function.");
 		return document.documentElement;
 	}
 
-	// Gemini 新增滚动容器获取与解析逻辑
+	// Gemini scroll container lookup and parsing logic
 	function getMainScrollerElement_Gemini() {
 		return document.querySelector('#chat-history') || document.documentElement;
 	}
 
-	// 按站点调度：优先 Gemini 结构，其次 AI Studio
+	// Dispatch by site: prefer the Gemini structure, then AI Studio
 	function getMainScrollerElement_Dispatch() {
 		if (document.querySelector('#chat-history')) return getMainScrollerElement_Gemini();
 		return getMainScrollerElement_AiStudio();
@@ -386,7 +395,7 @@
 	function extractDataIncremental_Gemini() {
 		let newly = 0, updated = false;
 		const nodes = document.querySelectorAll('#chat-history .conversation-container');
-		const seenUserTexts = new Set(); // 用于去重用户消息
+		const seenUserTexts = new Set(); // used to deduplicate user messages
 
 		nodes.forEach((c, idx) => {
 			let info = collectedData.get(c) || { domOrder: idx, type: 'unknown', userText: null, thoughtText: null, responseText: null };
@@ -397,7 +406,7 @@
 					.map(el => el.innerText.trim()).filter(Boolean);
 				if (userTexts.length) {
 					const combinedUserText = userTexts.join('\n');
-					// 检查是否已经存在相同的用户消息
+					// check whether the same user message already exists
 					if (!seenUserTexts.has(combinedUserText)) {
 						seenUserTexts.add(combinedUserText);
 						info.userText = combinedUserText;
@@ -417,8 +426,8 @@
 					if (thoughts) {
 						let textReal = '';
 						const body = thoughts.querySelector('.thoughts-body, .thoughts-content');
-						if (body && body.innerText.trim() && !/显示思路/.test(body.innerText.trim())) textReal = body.innerText.trim();
-						info.thoughtText = textReal || '(思维链未展开)'; // 占位策略 A
+						if (body && body.innerText.trim() && !/(?:show (?:thinking|reasoning|thoughts)|thinking process)/i.test(body.innerText.trim())) textReal = body.innerText.trim();
+						info.thoughtText = textReal || '(thinking not expanded)'; // placeholder strategy A
 						changed = true;
 					}
 				}
@@ -433,7 +442,7 @@
 				collectedData.set(c, info); updated = true;
 			}
 		});
-		updateStatus(`滚动 ${scrollCount}/${MAX_SCROLL_ATTEMPTS}... 已收集 ${collectedData.size} 条记录..`);
+		updateStatus(`Scrolling ${scrollCount}/${MAX_SCROLL_ATTEMPTS}... ${collectedData.size} records collected..`);
 		scheduleConversationDirectoryUpdate(0);
 		return newly > 0 || updated;
 	}
@@ -473,7 +482,7 @@
 		if (geminiContainers && geminiContainers.length) {
 			const seenTexts = new Set();
 			geminiContainers.forEach((c) => {
-				// 优先尝试获取最具体的文本元素，避免重复
+				// prefer the most specific text element to avoid duplicates
 				let userText = '';
 				const queryTextLine = c.querySelector('user-query .query-text-line');
 				const queryTextP = c.querySelector('user-query .query-text p');
@@ -488,7 +497,7 @@
 				}
 
 				if (!userText) return;
-				// 去重：避免相同文本多次出现
+				// deduplicate: avoid identical text appearing more than once
 				if (seenTexts.has(userText)) return;
 				seenTexts.add(userText);
 
@@ -520,7 +529,7 @@
 		safeSetInnerHTML(conversationDirectoryContainer, '');
 		if (!items.length) {
 			const empty = document.createElement('div');
-			empty.textContent = '未检测到用户提问';
+			empty.textContent = 'No user prompts detected';
 			empty.style.cssText = 'padding: 10px; color: var(--ge-text-muted-2); font-size: 12px;';
 			conversationDirectoryContainer.appendChild(empty);
 			return;
@@ -540,7 +549,7 @@
 	function updateConversationDirectory() {
 		if (!conversationDirectoryContainer) return;
 		const items = collectUserPromptsForDirectory();
-		// 目录签名：包含文本片段，确保同一锚点内容补全时也能刷新
+		// TOC signature includes text snippets so it refreshes when an anchor's content is completed
 		const signature = items.map(i => `${i.anchorId}:${i.text.slice(0, 80)}`).join('|');
 		if (signature === conversationDirectoryLastSignature) return;
 		conversationDirectoryLastSignature = signature;
@@ -556,7 +565,7 @@
 		conversationDirectoryObserver.observe(root, { childList: true, subtree: true });
 	}
 
-	// 目录面板位置持久化
+	// Persist TOC panel position
 	function loadDirectoryPosition() {
 		try {
 			const saved = localStorage.getItem(DIRECTORY_POS_KEY);
@@ -584,7 +593,7 @@
 		} catch (_) { }
 	}
 
-	// 目录面板折叠切换
+	// TOC panel collapse toggle
 	function toggleDirectoryCollapse() {
 		if (!conversationDirectoryPanel || !conversationDirectoryContainer) return;
 		directoryCollapsed = !directoryCollapsed;
@@ -594,7 +603,7 @@
 		saveDirectoryCollapsed(directoryCollapsed);
 	}
 
-	// 目录面板拖拽
+	// TOC panel dragging
 	function initDirectoryDrag() {
 		if (!conversationDirectoryPanel) return;
 		const header = conversationDirectoryPanel.querySelector('.directory-header');
@@ -603,7 +612,7 @@
 		header.style.cursor = 'move';
 
 		header.addEventListener('mousedown', (e) => {
-			// 点击折叠按钮时不启动拖拽
+			// don't start dragging when the collapse button is clicked
 			if (e.target.classList.contains('directory-toggle-btn')) return;
 			e.preventDefault();
 			const rect = conversationDirectoryPanel.getBoundingClientRect();
@@ -623,7 +632,7 @@
 			const deltaY = e.clientY - directoryDragState.startY;
 			let newTop = directoryDragState.startTop + deltaY;
 			let newRight = directoryDragState.startRight - deltaX;
-			// 边界限制
+			// clamp to bounds
 			newTop = Math.max(10, Math.min(window.innerHeight - 100, newTop));
 			newRight = Math.max(10, Math.min(window.innerWidth - 100, newRight));
 			conversationDirectoryPanel.style.top = newTop + 'px';
@@ -634,7 +643,7 @@
 			if (!directoryDragState.isDragging) return;
 			directoryDragState.isDragging = false;
 			conversationDirectoryPanel.style.transition = '';
-			// 保存位置
+			// save position
 			const top = parseInt(conversationDirectoryPanel.style.top, 10);
 			const right = parseInt(conversationDirectoryPanel.style.right, 10);
 			saveDirectoryPosition(top, right);
@@ -642,11 +651,11 @@
 	}
 
 
-	// --- UI 界面创建与更新 ---
+	// --- UI creation and updates ---
 	function createUI() {
-		console.log("开始创建 UI 元素...");
+		console.log("Creating UI elements...");
 
-		// 创建右侧折叠按钮
+		// create the right-side collapse button
 		toggleButton = document.createElement('div');
 		toggleButton.id = 'gemini-export-toggle';
 		safeSetInnerHTML(toggleButton, '<');
@@ -676,14 +685,15 @@
 		`;
 		document.body.appendChild(toggleButton);
 
-		// 创建右侧面板
+		// create the right-side panel
+		const panelWidth = getSidePanelWidth();
 		sidePanel = document.createElement('div');
 		sidePanel.id = 'gemini-export-panel';
 		sidePanel.style.cssText = `
 			position: fixed;
 			top: 0;
-			right: -420px;
-			width: 400px;
+			right: -${panelWidth}px;
+			width: ${panelWidth}px;
 			height: 100vh;
 			background: var(--ge-panel-bg);
 			backdrop-filter: var(--ge-glass-blur);
@@ -697,19 +707,20 @@
 		`;
 		document.body.appendChild(sidePanel);
 
-		// 创建对话目录面板（独立于折叠侧栏，支持折叠和拖拽）
+		// create the conversation TOC panel (independent of the sidebar, collapsible and draggable)
 		conversationDirectoryPanel = document.createElement('div');
 		conversationDirectoryPanel.id = 'gemini-conversation-directory-panel';
-		// 加载保存的位置
+		// load saved position
 		const savedPos = loadDirectoryPosition();
-		const initTop = savedPos?.top ?? 90;
-		const initRight = savedPos?.right ?? 44;
+		const tocWidth = Math.min(280, window.innerWidth - 16);
+		const initTop = Math.min(savedPos?.top ?? 90, Math.max(10, window.innerHeight - 100));
+		const initRight = Math.min(savedPos?.right ?? 44, Math.max(8, window.innerWidth - tocWidth - 8));
 		conversationDirectoryPanel.style.cssText = `
 			position: fixed;
 			top: ${initTop}px;
 			right: ${initRight}px;
-			width: 280px;
-			max-height: 400px;
+			width: min(280px, calc(100vw - 16px));
+			max-height: min(400px, calc(100vh - 100px));
 			background: var(--ge-panel-bg);
 			backdrop-filter: var(--ge-glass-blur);
 			-webkit-backdrop-filter: var(--ge-glass-blur);
@@ -721,18 +732,18 @@
 			transition: right 200ms cubic-bezier(0.4, 0, 0.2, 1);
 			box-shadow: var(--ge-glass-shadow);
 		`;
-		// 加载折叠状态
+		// load collapsed state
 		directoryCollapsed = loadDirectoryCollapsed();
 		safeSetInnerHTML(conversationDirectoryPanel, `
 			<div class="directory-header" style="padding: 10px 12px; border-bottom: 1px solid var(--ge-border); color: var(--ge-panel-text); font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; user-select: none;">
-				<span>对话目录</span>
+				<span>Conversation TOC</span>
 				<button class="directory-toggle-btn" style="width: 24px; height: 24px; border: none; background: var(--ge-surface); color: var(--ge-panel-text); border-radius: 4px; cursor: pointer; font-size: 14px; font-weight: bold; line-height: 1;">${directoryCollapsed ? '+' : '-'}</button>
 			</div>
 			<div id="conversation-directory" style="max-height: 340px; overflow: auto; display: ${directoryCollapsed ? 'none' : 'block'};"></div>
 		`);
 		document.body.appendChild(conversationDirectoryPanel);
 
-		// 绑定折叠按钮事件
+		// bind the collapse button event
 		const toggleBtn = conversationDirectoryPanel.querySelector('.directory-toggle-btn');
 		if (toggleBtn) {
 			toggleBtn.addEventListener('click', (e) => {
@@ -741,33 +752,33 @@
 			});
 		}
 
-		// 面板内容
+		// panel content
 		safeSetInnerHTML(sidePanel, `
 			<div style="padding: 24px 20px; color: var(--ge-panel-text); font-family: var(--ge-font-family);">
 				<div style="display: flex; align-items: center; margin-bottom: 20px;">
 					<div style="width: 4px; height: 20px; background: var(--ge-accent); margin-right: 10px; border-radius: 2px;"></div>
-					<h2 style="margin: 0; font-size: 18px; font-weight: 600;">Gemini 导出助手</h2>
+					<h2 style="margin: 0; font-size: 18px; font-weight: 600;">Gemini Export Assistant</h2>
 				</div>
-				<p style="margin: 0 0 20px 0; font-size: 13px; color: var(--ge-text-muted); line-height: 1.5;">一键导出聊天记录与 Canvas 内容</p>
+				<p style="margin: 0 0 20px 0; font-size: 13px; color: var(--ge-text-muted); line-height: 1.5;">One-click export of chat history and Canvas content</p>
 
 				<div style="background: var(--ge-surface); border: 1px solid var(--ge-border); border-radius: 12px; padding: 14px; margin-bottom: 20px; backdrop-filter: blur(10px);">
-					<h3 style="margin: 0 0 10px 0; font-size: 13px; color: var(--ge-panel-text); font-weight: 600;">使用提示</h3>
+					<h3 style="margin: 0 0 10px 0; font-size: 13px; color: var(--ge-panel-text); font-weight: 600;">Tips</h3>
 					<div style="font-size: 12px; color: var(--ge-text-muted); line-height: 1.6;">
-						<div style="margin-bottom: 6px;">导出前建议先滚动到对话顶部，避免缺失</div>
-						<div>如页面结构更新导致无法识别，请更新选择器</div>
+						<div style="margin-bottom: 6px;">Scroll to the top of the conversation before exporting to avoid missing messages</div>
+						<div>If a page structure change breaks detection, update the selectors</div>
 					</div>
 				</div>
 
 				<div style="margin-bottom: 20px;">
-					<h3 style="margin: 0 0 12px 0; font-size: 13px; color: var(--ge-panel-text); font-weight: 600;">导出格式</h3>
+					<h3 style="margin: 0 0 12px 0; font-size: 13px; color: var(--ge-panel-text); font-weight: 600;">Export format</h3>
 					<div id="format-selector" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;">
 						<div class="format-option aihub-format-btn" data-format="txt" style="padding: 12px 8px; background: var(--ge-surface); border-radius: 12px; text-align: center; cursor: pointer; font-size: 12px; border: 1px solid var(--ge-border); position: relative; transition: all 200ms cubic-bezier(0.4, 0, 0.2, 1);">
 							<div style="font-weight: 600; margin-bottom: 2px;">TXT</div>
-							<div style="color: var(--ge-text-muted-2); font-size: 10px;">纯文本</div>
+							<div style="color: var(--ge-text-muted-2); font-size: 10px;">Plain text</div>
 						</div>
 						<div class="format-option aihub-format-btn" data-format="json" style="padding: 12px 8px; background: var(--ge-surface); border-radius: 12px; text-align: center; cursor: pointer; font-size: 12px; border: 1px solid var(--ge-border); position: relative; transition: all 200ms cubic-bezier(0.4, 0, 0.2, 1);">
 							<div style="font-weight: 600; margin-bottom: 2px;">JSON</div>
-							<div style="color: var(--ge-text-muted-2); font-size: 10px;">结构化</div>
+							<div style="color: var(--ge-text-muted-2); font-size: 10px;">Structured</div>
 						</div>
 						<div class="format-option aihub-format-btn" data-format="md" style="padding: 12px 8px; background: var(--ge-surface); border-radius: 12px; text-align: center; cursor: pointer; font-size: 12px; border: 1px solid var(--ge-border); position: relative; transition: all 200ms cubic-bezier(0.4, 0, 0.2, 1);">
 							<div style="font-weight: 600; margin-bottom: 2px;">MD</div>
@@ -776,9 +787,9 @@
 					</div>
 				</div>
 
-				<!-- 功能按钮区域 -->
+				<!-- Action buttons -->
 				<div id="button-container" style="display: flex; flex-direction: column; gap: 12px;">
-					<!-- 滚动导出按钮 -->
+					<!-- Scroll export button -->
 					<button id="capture-chat-scroll-button" class="aihub-button aihub-button-primary" style="
 						width: 100%;
 						padding: 14px;
@@ -794,7 +805,7 @@
 						box-shadow: 0 4px 15px rgba(102, 126, 234, 0.35);
 					">${buttonTextStartScroll}</button>
 
-					<!-- Canvas导出按钮 -->
+					<!-- Canvas export button -->
 					<button id="capture-canvas-button" class="aihub-button aihub-button-success" style="
 						width: 100%;
 						padding: 14px;
@@ -810,7 +821,7 @@
 						box-shadow: 0 4px 15px rgba(16, 185, 129, 0.35);
 					">${buttonTextCanvasExport}</button>
 
-					<!-- 组合导出按钮 -->
+					<!-- Combined export button -->
 					<button id="capture-combined-button" class="aihub-button aihub-button-neutral" style="
 						width: 100%;
 						padding: 14px;
@@ -826,7 +837,7 @@
 						box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 					">${buttonTextCombinedExport}</button>
 
-					<!-- 停止按钮 -->
+					<!-- Stop button -->
 					<button id="stop-scrolling-button" class="aihub-button aihub-button-danger" style="
 						width: 100%;
 						padding: 14px;
@@ -844,7 +855,7 @@
 					">${buttonTextStopScroll}</button>
 				</div>
 
-				<!-- 状态信息 -->
+				<!-- Status message -->
 				<div id="extract-status-div" class="aihub-status" style="
 					margin-top: 20px;
 					padding: 12px 14px;
@@ -858,17 +869,17 @@
 					backdrop-filter: blur(10px);
 				"></div>
 
-				<!-- 进度条 -->
+				<!-- Progress bar -->
 				<div id="export-progress-container" style="margin-top: 16px; display: none;">
 					<div class="aihub-progress-bar" style="height: 6px; background: var(--ge-surface); border-radius: 3px; overflow: hidden;">
 						<div id="export-progress-fill" style="height: 100%; width: 0%; background: var(--ge-gradient-primary); border-radius: 3px; transition: width 200ms ease;"></div>
 					</div>
 				</div>
 
-				<!-- Toast 容器 -->
+				<!-- Toast container -->
 				<div id="aihub-toast-container" style="position: fixed; top: 20px; right: 20px; z-index: 10010; display: flex; flex-direction: column; gap: 10px;"></div>
 
-				<!-- 版权信息 -->
+				<!-- Attribution -->
 				<div style="margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--ge-divider); text-align: center; font-size: 11px; color: var(--ge-text-muted-2);">
 					<div style="margin-bottom: 6px;">v1.3.0 | sxuan © 2025-2026</div>
 					<a href="https://github.com/Sxuan-Coder/gemini_chat_export" target="_blank" style="color: var(--ge-primary); text-decoration: none; font-size: 11px;">GitHub</a>
@@ -876,7 +887,7 @@
 			</div>
 		`);
 
-		// 获取元素引用
+		// get element references
 		captureButtonScroll = document.getElementById('capture-chat-scroll-button');
 		captureButtonCanvas = document.getElementById('capture-canvas-button');
 		captureButtonCombined = document.getElementById('capture-combined-button');
@@ -885,23 +896,23 @@
 		formatSelector = document.getElementById('format-selector');
 		conversationDirectoryContainer = document.getElementById('conversation-directory');
 
-		// 初始化格式选择器
+		// initialize the format selector
 		initFormatSelector();
 
-		// 添加事件监听器
+		// add event listeners
 		captureButtonScroll.addEventListener('click', handleScrollExtraction);
 		captureButtonCanvas.addEventListener('click', handleCanvasExtraction);
 		captureButtonCombined.addEventListener('click', handleCombinedExtraction);
 		stopButtonScroll.addEventListener('click', () => {
 			if (isScrolling) {
-				updateStatus('手动停止滚动信号已发送..');
+				updateStatus('Manual stop signal sent..');
 				isScrolling = false;
 				stopButtonScroll.disabled = true;
-				stopButtonScroll.textContent = '正在停止...';
+				stopButtonScroll.textContent = 'Stopping...';
 			}
 		});
 
-		// 折叠按钮点击事件
+		// collapse button click handler
 		toggleButton.addEventListener('click', togglePanel);
 
 		conversationDirectoryContainer.addEventListener('click', (event) => {
@@ -916,9 +927,9 @@
 			window.setTimeout(() => target.classList.remove('active'), 1200);
 		});
 
-		// 添加样式
+		// add styles
 		GM_addStyle(`
-			/* 胶囊按钮悬停效果 */
+			/* Pill button hover effect */
 			.aihub-button:hover {
 				transform: translateY(-2px);
 				filter: brightness(1.08);
@@ -934,20 +945,20 @@
 				filter: grayscale(0.5) !important;
 			}
 
-			/* 主按钮 */
+			/* Primary button */
 			.aihub-button-primary:hover {
 				box-shadow: 0 6px 20px rgba(102, 126, 234, 0.5) !important;
 			}
-			/* 成功按钮 */
+			/* Success button */
 			.aihub-button-success:hover {
 				box-shadow: 0 6px 20px rgba(16, 185, 129, 0.5) !important;
 			}
-			/* 危险按钮 */
+			/* Danger button */
 			.aihub-button-danger:hover {
 				box-shadow: 0 6px 20px rgba(239, 68, 68, 0.5) !important;
 			}
 
-			/* 成功/错误状态 */
+			/* Success/error states */
 			.success {
 				background: var(--ge-gradient-success) !important;
 				box-shadow: 0 4px 15px rgba(16, 185, 129, 0.4) !important;
@@ -957,7 +968,7 @@
 				box-shadow: 0 4px 15px rgba(239, 68, 68, 0.4) !important;
 			}
 
-			/* 格式选项悬停 */
+			/* Format option hover */
 			.format-option:hover {
 				border-color: var(--ge-border-hover) !important;
 				background: var(--ge-surface-hover) !important;
@@ -968,14 +979,16 @@
 				box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
 			}
 
-			/* 触发器悬停 */
+			/* Toggle hover: only nudge the closed button; while open it must stay next to the panel */
 			#gemini-export-toggle:hover {
-				right: 8px;
 				transform: translateY(-50%) scale(1.05);
 				box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
 			}
+			#gemini-export-toggle:not(.ge-panel-open):hover {
+				right: 8px;
+			}
 
-			/* 面板滚动条 */
+			/* Panel scrollbar */
 			#gemini-export-panel::-webkit-scrollbar {
 				width: 6px;
 			}
@@ -990,7 +1003,7 @@
 				background: var(--ge-scroll-thumb-hover);
 			}
 
-			/* 目录滚动条 */
+			/* TOC scrollbar */
 			#conversation-directory::-webkit-scrollbar {
 				width: 5px;
 			}
@@ -1005,7 +1018,7 @@
 				background: var(--ge-scroll-thumb-hover);
 			}
 
-			/* 目录项 */
+			/* TOC item */
 			.gemini-conversation-directory-item {
 				padding: 10px 12px;
 				font-size: 12px;
@@ -1025,7 +1038,7 @@
 				padding-left: 14px;
 			}
 
-			/* 目录折叠按钮 */
+			/* TOC collapse button */
 			.directory-toggle-btn:hover {
 				background: var(--ge-surface-hover) !important;
 			}
@@ -1033,7 +1046,7 @@
 				background: var(--ge-surface);
 			}
 
-			/* Toast 样式 */
+			/* Toast styles */
 			.aihub-toast {
 				padding: 12px 16px;
 				border-radius: 12px;
@@ -1081,7 +1094,7 @@
 				}
 			}
 
-			/* 无障碍：减少动画 */
+			/* Accessibility: reduce motion */
 			@media (prefers-reduced-motion: reduce) {
 				* {
 					transition-duration: 0.01ms !important;
@@ -1089,7 +1102,7 @@
 				}
 			}
 
-			/* 焦点样式 */
+			/* Focus style */
 			:focus-visible {
 				outline: 2px solid var(--ge-primary);
 				outline-offset: 2px;
@@ -1101,30 +1114,33 @@
 		updateConversationDirectoryPanelPosition();
 		initDirectoryDrag();
 
-		console.log("UI 元素创建完成");
+		// Re-fit the panel when the device rotates or the window is resized.
+		window.addEventListener('resize', () => applySidePanelWidth());
+
+		console.log("UI elements created");
 	}
 
-	// 格式选择器初始化
+	// format selector initialization
 	function initFormatSelector() {
 		const options = formatSelector.querySelectorAll('.format-option');
 		const currentFormat = window.__GEMINI_EXPORT_FORMAT || 'txt';
 
-		// 设置初始选中状态
+		// set initial selected state
 		options.forEach(option => {
 			if (option.dataset.format === currentFormat) {
 				option.classList.add('selected');
 			}
 
-			// 添加点击事件
+			// add click handler
 			option.addEventListener('click', () => {
 				options.forEach(opt => opt.classList.remove('selected'));
 				option.classList.add('selected');
 				window.__GEMINI_EXPORT_FORMAT = option.dataset.format;
-				updateStatus(`导出格式已切换为: ${option.dataset.format.toUpperCase()}`);
+				updateStatus(`Export format switched to: ${option.dataset.format.toUpperCase()}`);
 
-				// 2秒后清除状态信息
+				// clear the status message after 2 seconds
 				setTimeout(() => {
-					if (statusDiv.textContent.includes('导出格式已切换')) {
+					if (statusDiv.textContent.includes('Export format switched')) {
 						updateStatus('');
 					}
 				}, 2000);
@@ -1132,28 +1148,41 @@
 		});
 	}
 
-	// 折叠面板切换
+	// Keep the panel and its toggle button inside the current viewport.
+	function applySidePanelWidth(isOpen) {
+		if (!sidePanel || !toggleButton) return;
+		const width = getSidePanelWidth();
+		const open = isOpen === undefined ? sidePanel.style.right === '0px' : isOpen;
+		sidePanel.style.width = `${width}px`;
+		sidePanel.style.right = open ? '0px' : `-${width}px`;
+		toggleButton.style.right = open ? `${width}px` : '0px';
+		updateConversationDirectoryPanelPosition();
+	}
+
+	// panel toggle
 	function togglePanel() {
 		const isOpen = sidePanel.style.right === '0px';
 
-		if (isOpen) {
-			sidePanel.style.right = '-420px';
-			safeSetInnerHTML(toggleButton, '<');
-			toggleButton.style.right = '0';
-		} else {
-			sidePanel.style.right = '0px';
-			safeSetInnerHTML(toggleButton, '>');
-			toggleButton.style.right = '420px';
-		}
-		updateConversationDirectoryPanelPosition();
+		safeSetInnerHTML(toggleButton, isOpen ? '<' : '>');
+		toggleButton.classList.toggle('ge-panel-open', !isOpen);
+		applySidePanelWidth(!isOpen);
 	}
 
 	function updateConversationDirectoryPanelPosition() {
 		if (!conversationDirectoryPanel || !sidePanel) return;
+		const isOpen = sidePanel.style.right === '0px';
+		const panelWidth = getSidePanelWidth();
+		const tocWidth = Math.min(280, window.innerWidth - 16);
+
+		// On small screens the open panel leaves no room for the floating TOC.
+		conversationDirectoryPanel.style.display =
+			isOpen && panelWidth + 20 + tocWidth + 8 > window.innerWidth ? 'none' : '';
+
 		const savedPos = loadDirectoryPosition();
 		if (savedPos) return;
-		const isOpen = sidePanel.style.right === '0px';
-		conversationDirectoryPanel.style.right = isOpen ? '420px' : '44px';
+		conversationDirectoryPanel.style.right = isOpen
+			? `${panelWidth + 20}px`
+			: `${Math.min(44, Math.max(8, window.innerWidth - tocWidth - 8))}px`;
 	}
 
 	function updateStatus(message) {
@@ -1164,7 +1193,7 @@
 		console.log(`[Status] ${message}`);
 	}
 
-	// Toast 通知系统
+	// Toast notification system
 	function showToast(message, type = 'info', duration = 3000) {
 		if (!toastContainer) {
 			toastContainer = document.getElementById('aihub-toast-container');
@@ -1176,7 +1205,7 @@
 		toast.textContent = message;
 		toastContainer.appendChild(toast);
 
-		// 自动移除
+		// auto-remove
 		setTimeout(() => {
 			toast.style.animation = 'aihub-toast-out 300ms cubic-bezier(0.4, 0, 0.2, 1) forwards';
 			setTimeout(() => {
@@ -1186,16 +1215,16 @@
 	}
 
 
-	// --- 核心业务逻辑 (滚动导出) ---
+	// --- Core logic (scroll export) ---
 
-	// Canvas 提取
+	// Canvas extraction
 	async function extractCanvasContent() {
-		console.log("开始提取 Canvas 内容...");
+		console.log("Starting Canvas content extraction...");
 		const canvasData = [];
 		const seen = new Set();
 		const wait = (ms) => new Promise(r => setTimeout(r, ms));
 
-		// 滚动提取 Monaco 内容
+		// scroll to extract Monaco content
 		async function extractScrollableMonaco(panel) {
 			try {
 				const scrollable = panel.querySelector('.monaco-scrollable-element');
@@ -1230,7 +1259,7 @@
 			}
 		}
 
-		// 查找 immersive-panel
+		// find immersive-panel
 		const panels = Array.from(document.querySelectorAll('immersive-panel, code-immersive-panel'));
 		let targetPanel = panels.find(p => {
 			const rect = p.getBoundingClientRect();
@@ -1238,11 +1267,11 @@
 		}) || panels[0];
 
 		if (targetPanel) {
-			// 切换代码模式
+			// switch to code mode
 			const tabGroup = targetPanel.querySelector('mat-button-toggle-group');
 			if (tabGroup) {
 				const codeTab = Array.from(tabGroup.querySelectorAll('mat-button-toggle')).find(
-					tab => tab.textContent?.includes('代码') || tab.textContent?.toLowerCase().includes('code')
+					tab => /code/i.test(tab.textContent || '')
 				);
 				if (codeTab && !codeTab.classList.contains('mat-button-toggle-checked')) {
 					const btn = codeTab.querySelector('button');
@@ -1258,7 +1287,7 @@
 
 			let codeContent = '';
 
-			updateStatus('正在扫描 Canvas 代码...');
+			updateStatus('Scanning Canvas code...');
 			const scrolledContent = await extractScrollableMonaco(targetPanel);
 			if (scrolledContent) codeContent = scrolledContent;
 
@@ -1295,7 +1324,7 @@
 			}
 		}
 
-		// 提取代码块
+		// extract code blocks
 		const codeBlocks = document.querySelectorAll('code-block, pre code, .code-block');
 		codeBlocks.forEach((block) => {
 			if (block.closest('immersive-panel, code-immersive-panel')) return;
@@ -1315,7 +1344,7 @@
 			});
 		});
 
-		// 提取响应文本
+		// extract response text
 		if (canvasData.length === 0) {
 			const responseElements = document.querySelectorAll('.markdown, .model-response-text');
 			responseElements.forEach((element) => {
@@ -1335,7 +1364,7 @@
 			});
 		}
 
-		console.log(`Canvas 内容提取完成，共导出 ${canvasData.length} 个块`);
+		console.log(`Canvas extraction complete; exported ${canvasData.length} blocks`);
 		return canvasData;
 	}
 
@@ -1350,14 +1379,14 @@
 		}
 
 		if (mode === 'txt') {
-			let body = `Gemini Canvas 内容导出\n=========================================\n\n`;
+			let body = `Gemini Canvas Content Export\n=========================================\n\n`;
 			canvasData.forEach(item => {
 				if (item.type === 'code') {
-					body += `--- 代码块 ${item.index} (${item.language}) ---\n${item.content}\n\n`;
+					body += `--- Code block ${item.index} (${item.language}) ---\n${item.content}\n\n`;
 				} else if (item.type === 'text') {
-					body += `--- 文本内容 ${item.index} ---\n${item.content}\n\n`;
+					body += `--- Text content ${item.index} ---\n${item.content}\n\n`;
 				} else {
-					body += `--- 完整内容 ---\n${item.content}\n\n`;
+					body += `--- Full content ---\n${item.content}\n\n`;
 				}
 				body += "------------------------------\n\n";
 			});
@@ -1376,16 +1405,16 @@
 		}
 
 		if (mode === 'md') {
-			let md = `# ${projectName} Canvas 内容导出\n\n`;
-			md += `导出时间：${ts}\n\n`;
+			let md = `# ${projectName} Canvas Content Export\n\n`;
+			md += `Export time: ${ts}\n\n`;
 			canvasData.forEach((item, idx) => {
-				md += `## 内容块 ${idx + 1}\n\n`;
+				md += `## Content block ${idx + 1}\n\n`;
 				if (item.type === 'code') {
-					md += `**代码块** (语言: ${item.language}):\n\n\`\`\`${item.language}\n${item.content}\n\`\`\`\n\n`;
+					md += `**Code block** (language: ${item.language}):\n\n\`\`\`${item.language}\n${item.content}\n\`\`\`\n\n`;
 				} else if (item.type === 'text') {
-					md += `**文本内容**:\n\n${escapeMd(item.content)}\n\n`;
+					md += `**Text content**:\n\n${escapeMd(item.content)}\n\n`;
 				} else {
-					md += `**完整内容**:\n\n${escapeMd(item.content)}\n\n`;
+					md += `**Full content**:\n\n${escapeMd(item.content)}\n\n`;
 				}
 				md += `---\n\n`;
 			});
@@ -1398,15 +1427,15 @@
 		captureButtonCanvas.textContent = buttonTextCanvasProcessing;
 
 		try {
-			updateStatus('正在提取 Canvas 内容...');
+			updateStatus('Extracting Canvas content...');
 			const canvasData = await extractCanvasContent();
 
 			if (canvasData.length === 0) {
-				alert('未能找到内容，请确保页面上有代码块。');
-				captureButtonCanvas.textContent = `${errorTextCanvas}: 无内容`;
+				alert('No content found; make sure the page has code blocks.');
+				captureButtonCanvas.textContent = `${errorTextCanvas}: no content`;
 				captureButtonCanvas.classList.add('error');
 			} else {
-				updateStatus(`正在格式化 ${canvasData.length} 个块...`);
+				updateStatus(`Formatting ${canvasData.length} blocks...`);
 				const exportData = formatCanvasDataForExport(canvasData, 'export');
 
 				const a = document.createElement('a');
@@ -1420,12 +1449,12 @@
 
 				captureButtonCanvas.textContent = successTextCanvas;
 				captureButtonCanvas.classList.add('success');
-				updateStatus(`导出成功: ${exportData.filename}`);
+				updateStatus(`Export successful: ${exportData.filename}`);
 			}
 		} catch (error) {
-			console.error('Canvas 导出错误:', error);
-			updateStatus(`错误: ${error.message}`);
-			captureButtonCanvas.textContent = `${errorTextCanvas}: 处理出错`;
+			console.error('Canvas export error:', error);
+			updateStatus(`Error: ${error.message}`);
+			captureButtonCanvas.textContent = `${errorTextCanvas}: processing error`;
 			captureButtonCanvas.classList.add('error');
 		} finally {
 			setTimeout(() => {
@@ -1437,16 +1466,16 @@
 		}
 	}
 
-	// 组合导出
+	// Combined export
 	async function handleCombinedExtraction() {
 		captureButtonCombined.disabled = true;
 		captureButtonCombined.textContent = buttonTextCombinedProcessing;
 
 		try {
-			updateStatus('1/3: 提取 Canvas...');
+			updateStatus('1/3: Extracting Canvas...');
 			const canvasData = await extractCanvasContent();
 
-			updateStatus('2/3: 滚动获取对话...');
+			updateStatus('2/3: Scrolling to collect the conversation...');
 
 			collectedData.clear();
 			isScrolling = true;
@@ -1467,15 +1496,15 @@
 
 			const scrollSuccess = await autoScrollDown_AiStudio();
 			if (scrollSuccess !== false) {
-				updateStatus('2/3: 处理对话数据...');
+				updateStatus('2/3: Processing conversation data...');
 				await delay(500);
 				extractDataIncremental_AiStudio();
 				await delay(200);
 			} else {
-				throw new Error('滚动失败');
+				throw new Error('Scrolling failed');
 			}
 
-			updateStatus('3/3: 合并导出...');
+			updateStatus('3/3: Combining export...');
 			let scrollData = [];
 			if (document.querySelector('#chat-history .conversation-container')) {
 				const cs = document.querySelectorAll('#chat-history .conversation-container');
@@ -1498,12 +1527,12 @@
 
 			captureButtonCombined.textContent = successTextCombined;
 			captureButtonCombined.classList.add('success');
-			updateStatus(`成功: ${combinedData.filename}`);
+			updateStatus(`Success: ${combinedData.filename}`);
 
 		} catch (error) {
-			console.error('组合导出错误:', error);
-			updateStatus(`错误: ${error.message}`);
-			captureButtonCombined.textContent = `${errorTextCombined}: 出错`;
+			console.error('Combined export error:', error);
+			updateStatus(`Error: ${error.message}`);
+			captureButtonCombined.textContent = `${errorTextCombined}: error`;
 			captureButtonCombined.classList.add('error');
 		} finally {
 			stopButtonScroll.style.display = 'none';
@@ -1517,7 +1546,7 @@
 		}
 	}
 
-	// 组合数据格式化和导出函数
+	// Combined data formatting and export
 	function formatCombinedDataForExport(scrollData, canvasData) {
 		const mode = (window.__GEMINI_EXPORT_FORMAT || 'txt').toLowerCase();
 		const projectName = getProjectName();
@@ -1528,7 +1557,7 @@
 			return s.replace(/`/g, '\u0060').replace(/</g, '&lt;');
 		}
 
-		// 对对话数据进行去重处理
+		// deduplicate conversation data
 		function deduplicateScrollData(data) {
 			if (!data || !Array.isArray(data)) return [];
 
@@ -1536,12 +1565,12 @@
 			const deduplicated = [];
 
 			data.forEach(item => {
-				// 创建内容的唯一标识符
+				// create a unique key for the content
 				const contentKey = [
 					item.userText || '',
 					item.thoughtText || '',
 					item.responseText || ''
-				].join('|||').substring(0, 200); // 使用前200个字符作为唯一性标识
+				].join('|||').substring(0, 200); // use the first 200 characters as the unique key
 
 				if (!seen.has(contentKey)) {
 					seen.add(contentKey);
@@ -1552,39 +1581,39 @@
 			return deduplicated;
 		}
 
-		// 去重处理
+		// deduplication
 		const deduplicatedScrollData = deduplicateScrollData(scrollData);
 
 		if (mode === 'txt') {
-			let body = `Gemini 组合导出 (对话 + Canvas)
+			let body = `Gemini Combined Export (Conversation + Canvas)
 =========================================
 
 `;
 
-			// 添加对话内容
+			// add conversation content
 			if (deduplicatedScrollData && deduplicatedScrollData.length > 0) {
-				body += `=== 对话内容 ===
+				body += `=== Conversation ===
 
 `;
 				deduplicatedScrollData.forEach(item => {
 					let block = '';
-					if (item.userText) block += `--- 用户 ---\n${item.userText}\n\n`;
-					if (item.thoughtText) block += `--- AI 思维链 ---\n${item.thoughtText}\n\n`;
-					if (item.responseText) block += `--- AI 回答 ---\n${item.responseText}\n\n`;
+					if (item.userText) block += `--- User ---\n${item.userText}\n\n`;
+					if (item.thoughtText) block += `--- AI thinking ---\n${item.thoughtText}\n\n`;
+					if (item.responseText) block += `--- AI response ---\n${item.responseText}\n\n`;
 					body += block.trim() + "\n\n------------------------------\n\n";
 				});
 			}
 
-			// 添加Canvas内容
+			// add Canvas content
 			if (canvasData && canvasData.length > 0) {
-				body += `\n\n=== Canvas 内容 ===\n\n`;
+				body += `\n\n=== Canvas Content ===\n\n`;
 				canvasData.forEach(item => {
 					if (item.type === 'code') {
-						body += `--- 代码块 ${item.index} (${item.language}) ---\n${item.content}\n\n`;
+						body += `--- Code block ${item.index} (${item.language}) ---\n${item.content}\n\n`;
 					} else if (item.type === 'text') {
-						body += `--- 文本内容 ${item.index} ---\n${item.content}\n\n`;
+						body += `--- Text content ${item.index} ---\n${item.content}\n\n`;
 					} else {
-						body += `--- 完整内容 ---\n${item.content}\n\n`;
+						body += `--- Full content ---\n${item.content}\n\n`;
 					}
 					body += "------------------------------\n\n";
 				});
@@ -1603,7 +1632,7 @@
 				canvas: canvasData || []
 			};
 
-			// 添加对话数据
+			// add conversation data
 			if (deduplicatedScrollData && deduplicatedScrollData.length > 0) {
 				deduplicatedScrollData.forEach(item => {
 					if (item.userText) jsonData.dialogue.push({ role: 'user', content: item.userText, id: `${item.domOrder}-user` });
@@ -1616,34 +1645,34 @@
 		}
 
 		if (mode === 'md') {
-			let md = `# ${projectName} 组合导出
+			let md = `# ${projectName} Combined Export
 
-导出时间：${ts}
+Export time: ${ts}
 
 `;
 
-			// 添加对话内容
+			// add conversation content
 			if (deduplicatedScrollData && deduplicatedScrollData.length > 0) {
-				md += `## 对话内容
+				md += `## Conversation
 
 `;
 				deduplicatedScrollData.forEach((item, idx) => {
-					md += `### 回合 ${idx + 1}
+					md += `### Turn ${idx + 1}
 
 `;
-					if (item.userText) md += `**用户**:
+					if (item.userText) md += `**User**:
 
 ${escapeMd(item.userText)}
 
 `;
-					if (item.thoughtText) md += `<details><summary>AI 思维链</summary>
+					if (item.thoughtText) md += `<details><summary>AI thinking</summary>
 
 ${escapeMd(item.thoughtText)}
 
 </details>
 
 `;
-					if (item.responseText) md += `**AI 回答**:
+					if (item.responseText) md += `**AI response**:
 
 ${escapeMd(item.responseText)}
 
@@ -1654,17 +1683,17 @@ ${escapeMd(item.responseText)}
 				});
 			}
 
-			// 添加Canvas内容
+			// add Canvas content
 			if (canvasData && canvasData.length > 0) {
-				md += `## Canvas 内容
+				md += `## Canvas Content
 
 `;
 				canvasData.forEach((item, idx) => {
-					md += `### 内容块 ${idx + 1}
+					md += `### Content block ${idx + 1}
 
 `;
 					if (item.type === 'code') {
-						md += `**代码块** (语言: ${item.language}):
+						md += `**Code block** (language: ${item.language}):
 
 \`\`\`${item.language}
 ${item.content}
@@ -1672,13 +1701,13 @@ ${item.content}
 
 `;
 					} else if (item.type === 'text') {
-						md += `**文本内容**:
+						md += `**Text content**:
 
 ${escapeMd(item.content)}
 
 `;
 					} else {
-						md += `**完整内容**:
+						md += `**Full content**:
 
 ${escapeMd(item.content)}
 
@@ -1697,7 +1726,7 @@ ${escapeMd(item.content)}
 		let newlyFoundCount = 0;
 		let dataUpdatedInExistingTurn = false;
 		const currentTurns = document.querySelectorAll('ms-chat-turn');
-		const seenUserTexts = new Set(); // 用于去重用户消息
+		const seenUserTexts = new Set(); // used to deduplicate user messages
 
 		currentTurns.forEach((turn, index) => {
 			const turnKey = turn;
@@ -1723,7 +1752,7 @@ ${escapeMd(item.content)}
 					let userNode = turn.querySelector('.turn-content ms-cmark-node');
 					let userText = userNode ? userNode.innerText.trim() : null;
 					if (userText) {
-						// 检查是否已经存在相同的用户消息
+						// check whether the same user message already exists
 						if (!seenUserTexts.has(userText)) {
 							seenUserTexts.add(userText);
 							extractedInfo.userText = userText;
@@ -1781,10 +1810,10 @@ ${escapeMd(item.content)}
 		});
 
 		if (currentTurns.length > 0 && collectedData.size === 0) {
-			console.warn("警告(滚动导出): 页面上存在聊天回合(ms-chat-turn)，但未能提取任何数据。CSS选择器可能已完全失效，请按F12检查并更新 extractDataIncremental_Gemini 函数中的选择器。");
-			updateStatus(`警告: 无法从聊天记录中提取数据，请检查脚本！`);
+			console.warn("Warning (scroll export): chat turns (ms-chat-turn) are present on the page but no data could be extracted. The CSS selectors may be completely broken; press F12 to inspect and update the selectors in extractDataIncremental_Gemini.");
+			updateStatus(`Warning: could not extract data from the chat history; check the script!`);
 		} else {
-			updateStatus(`滚动 ${scrollCount}/${MAX_SCROLL_ATTEMPTS}... 已收集 ${collectedData.size} 条记录。`);
+			updateStatus(`Scrolling ${scrollCount}/${MAX_SCROLL_ATTEMPTS}... ${collectedData.size} records collected.`);
 		}
 		scheduleConversationDirectoryUpdate(0);
 
@@ -1792,20 +1821,20 @@ ${escapeMd(item.content)}
 	}
 
 	async function autoScrollDown_AiStudio() {
-		console.log("启动自动滚动 (滚动导出)...");
+		console.log("Starting automatic scrolling (scroll export)...");
 		isScrolling = true; collectedData.clear(); scrollCount = 0; noChangeCounter = 0;
 		const scroller = getMainScrollerElement_Dispatch();
 		if (!scroller) {
-			updateStatus('错误 (滚动): 找不到滚动区域');
-			alert('未能找到聊天记录的滚动区域，无法自动滚动。请检查脚本中的选择器。');
+			updateStatus('Error (scroll): scroll area not found');
+			alert('Could not find the chat scroll area, so automatic scrolling is not possible. Check the selectors in the script.');
 			isScrolling = false; return false;
 		}
-		console.log('使用的滚动元素(滚动导出):', scroller);
+		console.log('Scroll element used (scroll export):', scroller);
 		const isWindowScroller = (scroller === document.documentElement || scroller === document.body);
 		const getScrollTop = () => isWindowScroller ? window.scrollY : scroller.scrollTop;
 		const getScrollHeight = () => isWindowScroller ? document.documentElement.scrollHeight : scroller.scrollHeight;
 		const getClientHeight = () => isWindowScroller ? window.innerHeight : scroller.clientHeight;
-		updateStatus(`开始增量滚动(最多 ${MAX_SCROLL_ATTEMPTS} 次)...`);
+		updateStatus(`Starting incremental scrolling (up to ${MAX_SCROLL_ATTEMPTS} attempts)...`);
 		let lastScrollHeight = -1;
 
 		while (scrollCount < MAX_SCROLL_ATTEMPTS && isScrolling) {
@@ -1813,43 +1842,43 @@ ${escapeMd(item.content)}
 			if (currentScrollHeight === lastScrollHeight) { noChangeCounter++; } else { noChangeCounter = 0; }
 			lastScrollHeight = currentScrollHeight;
 			if (noChangeCounter >= SCROLL_STABILITY_CHECKS && currentScrollTop + currentClientHeight >= currentScrollHeight - 20) {
-				console.log("滚动条疑似触底(滚动导出)，停止滚动。");
-				updateStatus(`滚动完成 (疑似触底)。`);
+				console.log("Scrollbar appears to be at the bottom (scroll export); stopping.");
+				updateStatus(`Scroll complete (reached bottom).`);
 				break;
 			}
 			if (currentScrollTop === 0 && scrollCount > 10) {
-				console.log("滚动条返回顶部(滚动导出)，停止滚动。");
-				updateStatus(`滚动完成 (返回顶部)。`);
+				console.log("Scrollbar returned to the top (scroll export); stopping.");
+				updateStatus(`Scroll complete (returned to top).`);
 				break;
 			}
 			const targetScrollTop = currentScrollTop + (currentClientHeight * SCROLL_INCREMENT_FACTOR);
 			if (isWindowScroller) { window.scrollTo({ top: targetScrollTop, behavior: 'smooth' }); } else { scroller.scrollTo({ top: targetScrollTop, behavior: 'smooth' }); }
 			scrollCount++;
-			updateStatus(`滚动 ${scrollCount}/${MAX_SCROLL_ATTEMPTS}... 等待 ${SCROLL_DELAY_MS}ms... (已收集 ${collectedData.size} 条记录。)`);
+			updateStatus(`Scrolling ${scrollCount}/${MAX_SCROLL_ATTEMPTS}... waiting ${SCROLL_DELAY_MS}ms... (${collectedData.size} records collected.)`);
 			await delay(SCROLL_DELAY_MS);
-			// 使用统一调度：优先 Gemini 结构，其次 AI Studio
-			try { extractDataIncremental_Dispatch(); } catch (e) { console.warn('调度提取失败，回退 AI Studio 提取', e); try { extractDataIncremental_AiStudio(); } catch (_) { } }
+			// use unified dispatch: prefer the Gemini structure, then AI Studio
+			try { extractDataIncremental_Dispatch(); } catch (e) { console.warn('Dispatched extraction failed; falling back to AI Studio extraction', e); try { extractDataIncremental_AiStudio(); } catch (_) { } }
 			if (!isScrolling) {
-				console.log("检测到手动停止信号 (滚动导出)，退出滚动循环。"); break;
+				console.log("Manual stop signal detected (scroll export); exiting scroll loop."); break;
 			}
 		}
 
 		if (!isScrolling && scrollCount < MAX_SCROLL_ATTEMPTS) {
-			updateStatus(`滚动已手动停止 (已滚动 ${scrollCount} 次)。`);
+			updateStatus(`Scrolling stopped manually (${scrollCount} scrolls).`);
 		} else if (scrollCount >= MAX_SCROLL_ATTEMPTS) {
-			updateStatus(`滚动停止: 已达到最大尝试次数 (${MAX_SCROLL_ATTEMPTS})。`);
+			updateStatus(`Scrolling stopped: maximum attempts reached (${MAX_SCROLL_ATTEMPTS}).`);
 		}
 		isScrolling = false;
 		return true;
 	}
 
-	function formatAndExport(sortedData, context) { // 多格式骨架
+	function formatAndExport(sortedData, context) { // multi-format scaffold
 		const mode = (window.__GEMINI_EXPORT_FORMAT || 'txt').toLowerCase();
 		const projectName = getProjectName();
 		const ts = getCurrentTimestamp();
 		const base = `${projectName}_${context}_${ts}`;
 
-		// 对数据进行去重处理
+		// deduplicate the data
 		function deduplicateData(data) {
 			if (!data || !Array.isArray(data)) return [];
 
@@ -1857,12 +1886,12 @@ ${escapeMd(item.content)}
 			const deduplicated = [];
 
 			data.forEach(item => {
-				// 创建内容的唯一标识符
+				// create a unique key for the content
 				const contentKey = [
 					item.userText || '',
 					item.thoughtText || '',
 					item.responseText || ''
-				].join('|||').substring(0, 200); // 使用前200个字符作为唯一性标识
+				].join('|||').substring(0, 200); // use the first 200 characters as the unique key
 
 				if (!seen.has(contentKey)) {
 					seen.add(contentKey);
@@ -1873,24 +1902,24 @@ ${escapeMd(item.content)}
 			return deduplicated;
 		}
 
-		// 去重处理
+		// deduplication
 		const deduplicatedData = deduplicateData(sortedData);
 
 		function escapeMd(s) {
 			return s.replace(/`/g, '\u0060').replace(/</g, '&lt;');
 		}
 		if (mode === 'txt') {
-			let header = context === 'scroll' ? 'Gemini 聊天记录 (滚动采集)' : 'Gemini 对话记录 (SDK 代码)';
+			let header = context === 'scroll' ? 'Gemini Chat History (scroll capture)' : 'Gemini Conversation (SDK code)';
 			let body = `${header}\n=========================================\n\n`;
 			deduplicatedData.forEach(item => {
 				let block = '';
-				if (item.userText) block += `--- 用户 ---\n${item.userText}\n\n`;
-				if (item.thoughtText) block += `--- AI 思维链 ---\n${item.thoughtText}\n\n`;
-				if (item.responseText) block += `--- AI 回答 ---\n${item.responseText}\n\n`;
+				if (item.userText) block += `--- User ---\n${item.userText}\n\n`;
+				if (item.thoughtText) block += `--- AI thinking ---\n${item.thoughtText}\n\n`;
+				if (item.responseText) block += `--- AI response ---\n${item.responseText}\n\n`;
 				if (!block) {
-					block = '--- 回合 (内容提取不完整或失败) ---\n';
-					if (item.thoughtText) block += `思维链(可能不全): ${item.thoughtText}\n`;
-					if (item.responseText) block += `回答(可能不全): ${item.responseText}\n`;
+					block = '--- Turn (content incomplete or extraction failed) ---\n';
+					if (item.thoughtText) block += `Thinking (possibly incomplete): ${item.thoughtText}\n`;
+					if (item.responseText) block += `Response (possibly incomplete): ${item.responseText}\n`;
 					block += '\n';
 				}
 				body += block.trim() + "\n\n------------------------------\n\n";
@@ -1907,21 +1936,21 @@ ${escapeMd(item.content)}
 			});
 			return { blob: new Blob([JSON.stringify(arr, null, 2)], { type: 'application/json;charset=utf-8' }), filename: `${base}.json` };
 		}
-		if (mode === 'md') { // 正式 Markdown 格式
-			let md = `# ${projectName} 对话导出 (${context})\n\n`;
-			md += `导出时间：${ts}\n\n`;
+		if (mode === 'md') { // full Markdown format
+			let md = `# ${projectName} Conversation Export (${context})\n\n`;
+			md += `Export time: ${ts}\n\n`;
 			deduplicatedData.forEach((item, idx) => {
-				md += `## 回合 ${idx + 1}\n\n`;
-				if (item.userText) md += `**用户**:\n\n${escapeMd(item.userText)}\n\n`;
-				if (item.thoughtText) md += `<details><summary>AI 思维链</summary>\n\n${escapeMd(item.thoughtText)}\n\n</details>\n\n`;
-				if (item.responseText) md += `**AI 回答**:\n\n${escapeMd(item.responseText)}\n\n`;
+				md += `## Turn ${idx + 1}\n\n`;
+				if (item.userText) md += `**User**:\n\n${escapeMd(item.userText)}\n\n`;
+				if (item.thoughtText) md += `<details><summary>AI thinking</summary>\n\n${escapeMd(item.thoughtText)}\n\n</details>\n\n`;
+				if (item.responseText) md += `**AI response**:\n\n${escapeMd(item.responseText)}\n\n`;
 				md += `---\n\n`;
 			});
 			return { blob: new Blob([md], { type: 'text/markdown;charset=utf-8' }), filename: `${base}.md` };
 		}
 	}
-	function formatAndTriggerDownloadScroll() { // 统一调度 Gemini/AI Studio
-		updateStatus(`处理 ${collectedData.size} 条滚动记录并生成文件...`);
+	function formatAndTriggerDownloadScroll() { // unified dispatch for Gemini/AI Studio
+		updateStatus(`Processing ${collectedData.size} scroll records and generating a file...`);
 		let sorted = [];
 		if (document.querySelector('#chat-history .conversation-container')) {
 			const cs = document.querySelectorAll('#chat-history .conversation-container');
@@ -1931,8 +1960,8 @@ ${escapeMd(item.content)}
 			turns.forEach(t => { if (collectedData.has(t)) sorted.push(collectedData.get(t)); });
 		}
 		if (!sorted.length) {
-			updateStatus('没有收集到任何有效滚动记录。');
-			alert('滚动结束后未能收集到任何聊天记录，无法导出。');
+			updateStatus('No valid scroll records were collected.');
+			alert('No chat records were collected after scrolling; cannot export.');
 			captureButtonScroll.textContent = buttonTextStartScroll; captureButtonScroll.disabled = false; captureButtonScroll.classList.remove('success', 'error'); updateStatus('');
 			return;
 		}
@@ -1943,49 +1972,49 @@ ${escapeMd(item.content)}
 			a.href = url; a.download = pack.filename; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
 			captureButtonScroll.textContent = successTextScroll; captureButtonScroll.classList.add('success');
 		} catch (e) {
-			console.error('滚动导出文件失败:', e);
-			captureButtonScroll.textContent = `${errorTextScroll}: 创建失败`; captureButtonScroll.classList.add('error'); alert('创建滚动下载文件时出错: ' + e.message);
+			console.error('Scroll export file creation failed:', e);
+			captureButtonScroll.textContent = `${errorTextScroll}: file creation failed`; captureButtonScroll.classList.add('error'); alert('Error creating the scroll download file: ' + e.message);
 		}
 		setTimeout(() => { captureButtonScroll.textContent = buttonTextStartScroll; captureButtonScroll.disabled = false; captureButtonScroll.classList.remove('success', 'error'); updateStatus(''); }, exportTimeout);
 	}
 
-	// TODO 2025-09-08: 后续可实现自动展开 Gemini 隐藏思维链（需要模拟点击“显示思路”按钮），当前以占位符标记
-	// TODO 2025-09-08: Markdown 正式格式化尚未实现，当前仅输出占位头部，保持向后兼容
+	// TODO 2025-09-08: Could later auto-expand Gemini's hidden thinking by simulating a click on the "Show thinking" button; currently marked with a placeholder
+	// TODO 2025-09-08: Full Markdown formatting is not implemented yet; currently outputs a placeholder header for backward compatibility
 
 	async function handleScrollExtraction() {
 		if (isScrolling) return;
 		captureButtonScroll.disabled = true;
-		captureButtonScroll.textContent = '滚动中..';
+		captureButtonScroll.textContent = 'Scrolling..';
 		stopButtonScroll.style.display = 'block';
 		stopButtonScroll.disabled = false;
 		stopButtonScroll.textContent = buttonTextStopScroll;
 
-		// 在开始前先滚动到页面顶部
+		// scroll to the top of the page first
 		const scroller = getMainScrollerElement_Dispatch();
 		if (scroller) {
-			updateStatus('正在滚动到顶部..');
+			updateStatus('Scrolling to the top..');
 			const isWindowScroller = (scroller === document.documentElement || scroller === document.body);
 			if (isWindowScroller) {
 				window.scrollTo({ top: 0, behavior: 'smooth' });
 			} else {
 				scroller.scrollTo({ top: 0, behavior: 'smooth' });
 			}
-			await delay(1500); // 等待滚动动画完成
+			await delay(1500); // wait for the scroll animation to finish
 		}
 
-		updateStatus('初始化滚动(滚动导出)...');
+		updateStatus('Initializing scroll (scroll export)...');
 
 		try {
 			const scrollSuccess = await autoScrollDown_AiStudio();
 			if (scrollSuccess !== false) {
 				captureButtonScroll.textContent = buttonTextProcessingScroll;
-				updateStatus('滚动结束，准备最终处理..');
+				updateStatus('Scrolling finished; preparing final processing..');
 				await delay(500);
 				extractDataIncremental_AiStudio();
 				await delay(200);
 				formatAndTriggerDownloadScroll();
 			} else {
-				captureButtonScroll.textContent = `${errorTextScroll}: 滚动失败`;
+				captureButtonScroll.textContent = `${errorTextScroll}: scrolling failed`;
 				captureButtonScroll.classList.add('error');
 				setTimeout(() => {
 					captureButtonScroll.textContent = buttonTextStartScroll;
@@ -1995,10 +2024,10 @@ ${escapeMd(item.content)}
 				}, exportTimeout);
 			}
 		} catch (error) {
-			console.error('滚动处理过程中发生错误', error);
-			updateStatus(`错误 (滚动导出): ${error.message}`);
-			alert(`滚动处理过程中发生错误: ${error.message}`);
-			captureButtonScroll.textContent = `${errorTextScroll}: 处理出错`;
+			console.error('Error occurred during scroll processing', error);
+			updateStatus(`Error (scroll export): ${error.message}`);
+			alert(`Error during scroll processing: ${error.message}`);
+			captureButtonScroll.textContent = `${errorTextScroll}: processing error`;
 			captureButtonScroll.classList.add('error');
 			setTimeout(() => {
 				captureButtonScroll.textContent = buttonTextStartScroll;
@@ -2013,8 +2042,8 @@ ${escapeMd(item.content)}
 		}
 	}
 
-	// --- 脚本初始化入口 ---
-	console.log("Gemini_Chat_Export 导出脚本 (v1.3.0 - AIhubEnhanced UI + AI Studio): 等待页面加载 (2.5秒)...");
+	// --- Script initialization ---
+	console.log("Gemini_Chat_Export script (v1.3.0 - AI Studio support): waiting for page load (2.5 seconds)...");
 	startThemeSync();
 	setTimeout(createUI, 2500);
 

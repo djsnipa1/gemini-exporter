@@ -1,0 +1,9 @@
+{
+  "name": "gemini-chat-export-dev",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node dev/server.mjs",
+    "check": "node --check gemini_chat_export.user.js"
+  }
+}
