@@ -110,6 +110,9 @@
 	const PANEL_MAX_WIDTH = 400;
 	const TOGGLE_GUTTER = 44;
 
+	const CLIPBOARD_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
+	const CHECK_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+
 	const SCROLL_DELAY_MS = 1000;
 	const MAX_SCROLL_ATTEMPTS = 300;
 	const SCROLL_INCREMENT_FACTOR = 0.85;
@@ -132,6 +135,12 @@
 	let buttonContainer = null;
 	let sidePanel = null;
 	let toggleButton = null;
+	let exportPreviewSection = null;
+	let exportPreviewText = null;
+	let exportPreviewFilename = null;
+	let copyExportButton = null;
+	let downloadExportButton = null;
+	let pendingExport = null;
 	let formatSelector = null;
 	let conversationDirectoryPanel = null;
 	let conversationDirectoryContainer = null;
@@ -876,6 +885,21 @@
 					</div>
 				</div>
 
+				<!-- Export preview: capture prepares the text, the user chooses when to download -->
+				<div id="export-preview-section" style="margin-top: 20px; display: none;">
+					<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px;">
+						<h3 style="margin: 0; font-size: 13px; color: var(--ge-panel-text); font-weight: 600;">Export preview</h3>
+						<button id="copy-export-button" type="button" title="Copy to clipboard" aria-label="Copy to clipboard" style="width: 30px; height: 30px; flex: none; display: flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--ge-border); border-radius: 8px; background: var(--ge-surface); color: var(--ge-panel-text); cursor: pointer;">
+							${CLIPBOARD_ICON}
+						</button>
+					</div>
+					<textarea id="export-preview-text" readonly spellcheck="false" aria-label="Export text preview" style="width: 100%; box-sizing: border-box; min-height: 180px; max-height: 320px; padding: 12px; border: 1px solid var(--ge-border); border-radius: 12px; background: var(--ge-surface); color: var(--ge-panel-text); font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; resize: vertical;"></textarea>
+					<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px;">
+						<span id="export-preview-filename" style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--ge-text-muted);"></span>
+						<button id="download-export-button" type="button" class="aihub-button" style="flex: none; padding: 9px 14px; background: var(--ge-gradient-primary); color: var(--ge-on-primary); border: none; border-radius: 99px; cursor: pointer; font-size: 12px; font-weight: 600; font-family: var(--ge-font-family);">Download file</button>
+					</div>
+				</div>
+
 				<!-- Toast container -->
 				<div id="aihub-toast-container" style="position: fixed; top: 20px; right: 20px; z-index: 10010; display: flex; flex-direction: column; gap: 10px;"></div>
 
@@ -893,6 +917,11 @@
 		captureButtonCombined = document.getElementById('capture-combined-button');
 		stopButtonScroll = document.getElementById('stop-scrolling-button');
 		statusDiv = document.getElementById('extract-status-div');
+		exportPreviewSection = document.getElementById('export-preview-section');
+		exportPreviewText = document.getElementById('export-preview-text');
+		exportPreviewFilename = document.getElementById('export-preview-filename');
+		copyExportButton = document.getElementById('copy-export-button');
+		downloadExportButton = document.getElementById('download-export-button');
 		formatSelector = document.getElementById('format-selector');
 		conversationDirectoryContainer = document.getElementById('conversation-directory');
 
@@ -911,6 +940,10 @@
 				stopButtonScroll.textContent = 'Stopping...';
 			}
 		});
+
+		// preview actions: the export is ready, downloading is explicit
+		copyExportButton.addEventListener('click', copyPendingExport);
+		downloadExportButton.addEventListener('click', downloadPendingExport);
 
 		// collapse button click handler
 		toggleButton.addEventListener('click', togglePanel);
@@ -1423,6 +1456,7 @@
 	}
 
 	async function handleCanvasExtraction() {
+		resetExportPreview();
 		captureButtonCanvas.disabled = true;
 		captureButtonCanvas.textContent = buttonTextCanvasProcessing;
 
@@ -1437,19 +1471,10 @@
 			} else {
 				updateStatus(`Formatting ${canvasData.length} blocks...`);
 				const exportData = formatCanvasDataForExport(canvasData, 'export');
-
-				const a = document.createElement('a');
-				const url = URL.createObjectURL(exportData.blob);
-				a.href = url;
-				a.download = exportData.filename;
-				document.body.appendChild(a);
-				a.click();
-				document.body.removeChild(a);
-				URL.revokeObjectURL(url);
+				await prepareExportPreview(exportData, successTextCanvas);
 
 				captureButtonCanvas.textContent = successTextCanvas;
 				captureButtonCanvas.classList.add('success');
-				updateStatus(`Export successful: ${exportData.filename}`);
 			}
 		} catch (error) {
 			console.error('Canvas export error:', error);
@@ -1468,6 +1493,7 @@
 
 	// Combined export
 	async function handleCombinedExtraction() {
+		resetExportPreview();
 		captureButtonCombined.disabled = true;
 		captureButtonCombined.textContent = buttonTextCombinedProcessing;
 
@@ -1515,19 +1541,10 @@
 			}
 
 			const combinedData = formatCombinedDataForExport(scrollData, canvasData);
-
-			const a = document.createElement('a');
-			const url = URL.createObjectURL(combinedData.blob);
-			a.href = url;
-			a.download = combinedData.filename;
-			document.body.appendChild(a);
-			a.click();
-			document.body.removeChild(a);
-			URL.revokeObjectURL(url);
+			await prepareExportPreview(combinedData, successTextCombined);
 
 			captureButtonCombined.textContent = successTextCombined;
 			captureButtonCombined.classList.add('success');
-			updateStatus(`Success: ${combinedData.filename}`);
 
 		} catch (error) {
 			console.error('Combined export error:', error);
@@ -1872,6 +1889,74 @@ ${escapeMd(item.content)}
 		return true;
 	}
 
+	function resetExportPreview() {
+		pendingExport = null;
+		exportPreviewSection.style.display = 'none';
+		exportPreviewText.value = '';
+		exportPreviewFilename.textContent = '';
+	}
+
+	// Show the exact file contents in the panel; downloading becomes a separate, explicit action.
+	async function prepareExportPreview(exportPack, successMessage) {
+		if (!exportPack || !exportPack.blob) throw new Error('No export data was generated.');
+		const text = await exportPack.blob.text();
+		pendingExport = {
+			text,
+			filename: exportPack.filename,
+			mimeType: exportPack.blob.type || 'text/plain;charset=utf-8'
+		};
+		exportPreviewText.value = text;
+		exportPreviewFilename.textContent = exportPack.filename;
+		exportPreviewSection.style.display = 'block';
+		updateStatus(`${successMessage}: ${exportPack.filename}. Review, copy, or download it below.`);
+	}
+
+	async function copyPendingExport() {
+		if (!pendingExport) return;
+		let copied = false;
+		try {
+			if (navigator.clipboard && navigator.clipboard.writeText) {
+				await navigator.clipboard.writeText(pendingExport.text);
+				copied = true;
+			}
+		} catch (_) { }
+		if (!copied) {
+			try {
+				exportPreviewText.focus();
+				exportPreviewText.select();
+				copied = document.execCommand('copy');
+				exportPreviewText.setSelectionRange(0, 0);
+			} catch (_) { }
+		}
+		if (!copied) {
+			updateStatus('Copy failed; select the preview text and copy it manually.');
+			return;
+		}
+		safeSetInnerHTML(copyExportButton, CHECK_ICON);
+		copyExportButton.title = 'Copied';
+		copyExportButton.setAttribute('aria-label', 'Copied');
+		setTimeout(() => {
+			safeSetInnerHTML(copyExportButton, CLIPBOARD_ICON);
+			copyExportButton.title = 'Copy to clipboard';
+			copyExportButton.setAttribute('aria-label', 'Copy to clipboard');
+		}, 1500);
+		updateStatus('Export text copied to clipboard.');
+	}
+
+	function downloadPendingExport() {
+		if (!pendingExport) return;
+		const blob = new Blob([pendingExport.text], { type: pendingExport.mimeType });
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = pendingExport.filename;
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+		setTimeout(() => URL.revokeObjectURL(url), 1000);
+		updateStatus(`Downloaded: ${pendingExport.filename}`);
+	}
+
 	function formatAndExport(sortedData, context) { // multi-format scaffold
 		const mode = (window.__GEMINI_EXPORT_FORMAT || 'txt').toLowerCase();
 		const projectName = getProjectName();
@@ -1949,7 +2034,7 @@ ${escapeMd(item.content)}
 			return { blob: new Blob([md], { type: 'text/markdown;charset=utf-8' }), filename: `${base}.md` };
 		}
 	}
-	function formatAndTriggerDownloadScroll() { // unified dispatch for Gemini/AI Studio
+	async function formatAndPrepareScrollExport() { // unified dispatch for Gemini/AI Studio
 		updateStatus(`Processing ${collectedData.size} scroll records and generating a file...`);
 		let sorted = [];
 		if (document.querySelector('#chat-history .conversation-container')) {
@@ -1967,13 +2052,11 @@ ${escapeMd(item.content)}
 		}
 		try {
 			const pack = formatAndExport(sorted, 'scroll');
-			const a = document.createElement('a');
-			const url = URL.createObjectURL(pack.blob);
-			a.href = url; a.download = pack.filename; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+			await prepareExportPreview(pack, successTextScroll);
 			captureButtonScroll.textContent = successTextScroll; captureButtonScroll.classList.add('success');
 		} catch (e) {
-			console.error('Scroll export file creation failed:', e);
-			captureButtonScroll.textContent = `${errorTextScroll}: file creation failed`; captureButtonScroll.classList.add('error'); alert('Error creating the scroll download file: ' + e.message);
+			console.error('Scroll export preview creation failed:', e);
+			captureButtonScroll.textContent = `${errorTextScroll}: preview creation failed`; captureButtonScroll.classList.add('error'); alert('Error creating the scroll export preview: ' + e.message);
 		}
 		setTimeout(() => { captureButtonScroll.textContent = buttonTextStartScroll; captureButtonScroll.disabled = false; captureButtonScroll.classList.remove('success', 'error'); updateStatus(''); }, exportTimeout);
 	}
@@ -1983,6 +2066,7 @@ ${escapeMd(item.content)}
 
 	async function handleScrollExtraction() {
 		if (isScrolling) return;
+		resetExportPreview();
 		captureButtonScroll.disabled = true;
 		captureButtonScroll.textContent = 'Scrolling..';
 		stopButtonScroll.style.display = 'block';
@@ -2012,7 +2096,7 @@ ${escapeMd(item.content)}
 				await delay(500);
 				extractDataIncremental_AiStudio();
 				await delay(200);
-				formatAndTriggerDownloadScroll();
+				await formatAndPrepareScrollExport();
 			} else {
 				captureButtonScroll.textContent = `${errorTextScroll}: scrolling failed`;
 				captureButtonScroll.classList.add('error');

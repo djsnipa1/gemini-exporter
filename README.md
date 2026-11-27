@@ -48,9 +48,10 @@ For a more full-featured userscript toolchain with HMR and metadata generation, 
 2. Click the **"<"** button on the right side of the page to expand the export panel.
 3. **Choose a format**: click the switcher at the top of the panel to toggle between TXT / JSON / MD.
 4. **Choose an action**:
-   - **Scroll & export conversation**: automatically scrolls and captures the entire chat history.
+   - **Export conversation (scroll)**: automatically scrolls and captures the entire chat history.
    - **Export Canvas**: exports only the code blocks and documents on the current page.
-   - **One-click export conversation + Canvas**: the most complete backup option, including the conversation and all attached content.
+   - **Export conversation + Canvas**: the most complete backup option, including the conversation and all attached content.
+5. **Review, copy, or download**: exports no longer download automatically. The generated file contents appear in the **Export preview** box; use the clipboard icon to copy them or click **Download file** to save the file.
 
 ### Advanced: Conversation TOC
 
