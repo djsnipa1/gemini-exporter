@@ -20,9 +20,9 @@
 ## 🛠️ Installation
 
 1. Install a userscript manager such as [Tampermonkey](https://www.tampermonkey.net/).
-2. Open the [raw userscript URL](https://raw.githubusercontent.com/Sxuan-Coder/gemini_chat_export/main/gemini_chat_export.user.js) and choose **Install** in your userscript manager.
+2. Open the [raw userscript URL](https://raw.githubusercontent.com/djsnipa1/gemini-exporter/main/gemini_chat_export.user.js) and choose **Install** in your userscript manager.
 
-Installing from the URL (rather than pasting the code into a blank script) is what enables automatic updates. The script's `@updateURL` and `@downloadURL` point at GitHub, so when a new version is pushed to `main` with a higher `@version`, your userscript manager will offer to update it. GitHub's raw CDN may take a few minutes to reflect a push, and Tampermonkey checks for updates on its configured interval.
+Installing from the URL (rather than pasting the code into a blank script) is what enables automatic updates. The script checks `@updateURL` on GitHub's raw `main` branch for a higher `@version`, then downloads the latest release asset via `@downloadURL`. When a new version is pushed to `main` and a matching release is published, your userscript manager will offer to update it. GitHub's raw CDN may take a few minutes to reflect a push, and Tampermonkey checks for updates on its configured interval.
 
 ## 🧪 Development
 
@@ -82,7 +82,7 @@ For a more full-featured userscript toolchain with HMR and metadata generation, 
 
 This project is open source under the Apache 2.0 License.
 
-Source code: [https://github.com/Sxuan-Coder/gemini_chat_export](https://github.com/Sxuan-Coder/gemini_chat_export)
+Source code: [https://github.com/djsnipa1/gemini-exporter](https://github.com/djsnipa1/gemini-exporter)
 
 ---
 
