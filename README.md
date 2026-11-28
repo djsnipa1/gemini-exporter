@@ -20,9 +20,9 @@
 ## 🛠️ Installation
 
 1. Install a userscript manager such as [Tampermonkey](https://www.tampermonkey.net/).
-2. Open the [raw userscript URL](https://raw.githubusercontent.com/Sxuan-Coder/gemini_chat_export/main/gemini_chat_export.user.js) and choose **Install** in your userscript manager.
+2. Open the [raw userscript URL](https://raw.githubusercontent.com/djsnipa1/gemini-exporter/main/gemini_chat_export.user.js) and choose **Install** in your userscript manager.
 
-Installing from the URL (rather than pasting the code into a blank script) is what enables automatic updates. The script's `@updateURL` and `@downloadURL` point at GitHub, so when a new version is pushed to `main` with a higher `@version`, your userscript manager will offer to update it. GitHub's raw CDN may take a few minutes to reflect a push, and Tampermonkey checks for updates on its configured interval.
+Installing from the URL (rather than pasting the code into a blank script) is what enables automatic updates. The script checks `@updateURL` on GitHub's raw `main` branch for a higher `@version`, then downloads the latest release asset via `@downloadURL`. When a new version is pushed to `main` and a matching release is published, your userscript manager will offer to update it. GitHub's raw CDN may take a few minutes to reflect a push, and Tampermonkey checks for updates on its configured interval.
 
 ## 🧪 Development
 
@@ -36,7 +36,21 @@ npm run dev
 - AI Studio fixture: <http://localhost:5173/?aistudio>
 - `npm run check` runs a syntax check on the userscript.
 
-To publish a change, bump the `// @version` line in `gemini_chat_export.user.js` in the same commit; userscript managers ignore pushes whose version number hasn't changed.
+### Releasing updates
+
+Userscript managers only prompt for an update when `@version` increases. To publish a change:
+
+1. Bump the `// @version` line in `gemini_chat_export.user.js` in the same commit as your changes.
+2. Push the commit to `main`.
+3. Create a tag and a GitHub release with the userscript attached (requires the [GitHub CLI](https://cli.github.com/)):
+
+```bash
+git tag -a vX.Y.Z -m "Release vX.Y.Z"
+git push origin vX.Y.Z
+gh release create vX.Y.Z gemini_chat_export.user.js --generate-notes
+```
+
+Use the same version as `@version`, prefixed with `v` (for example `1.3.1` → `v1.3.1`). The script checks raw `main` for the version and downloads the file attached to the latest release.
 
 The export panel appears about 2.5 seconds after the page loads (the script's own startup delay). The **Download file** button saves to your normal downloads folder. Set `PORT` to use a different port, e.g. `PORT=3000 npm run dev`.
 
@@ -82,7 +96,8 @@ For a more full-featured userscript toolchain with HMR and metadata generation, 
 
 This project is open source under the Apache 2.0 License.
 
-Source code: [https://github.com/Sxuan-Coder/gemini_chat_export](https://github.com/Sxuan-Coder/gemini_chat_export)
+Source code: [https://github.com/djsnipa1/gemini-exporter](https://github.com/djsnipa1/gemini-exporter)
+This project was forked from this repo: [https://github.com/Sxuan-Coder/gemini_chat_export](https://github.com/Sxuan-Coder/gemini_chat_export). Almost all of the code was by this author. I have only added a few tweaks around the edges. Thank you for your time and hard work [Sxuan-Coder](https://github.com/Sxuan-Coder)!
 
 ---
 
