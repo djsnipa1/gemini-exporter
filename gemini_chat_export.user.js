@@ -145,6 +145,7 @@
 	let conversationDirectoryPanel = null;
 	let conversationDirectoryContainer = null;
 	let conversationDirectoryObserver = null;
+	let tocUnlocked = false;
 	let conversationDirectoryUpdateTimer = null;
 	let conversationDirectoryAnchorSeq = 0;
 	let conversationDirectoryLastSignature = '';
@@ -730,6 +731,7 @@
 			right: ${initRight}px;
 			width: min(280px, calc(100vw - 16px));
 			max-height: min(400px, calc(100vh - 100px));
+			display: ${tocUnlocked ? 'block' : 'none'};
 			background: var(--ge-panel-bg);
 			backdrop-filter: var(--ge-glass-blur);
 			-webkit-backdrop-filter: var(--ge-glass-blur);
@@ -1196,6 +1198,9 @@
 	function togglePanel() {
 		const isOpen = sidePanel.style.right === '0px';
 
+		// The TOC only appears after the user has opened and closed the panel once.
+		if (isOpen) tocUnlocked = true;
+
 		safeSetInnerHTML(toggleButton, isOpen ? '<' : '>');
 		toggleButton.classList.toggle('ge-panel-open', !isOpen);
 		applySidePanelWidth(!isOpen);
@@ -1207,9 +1212,10 @@
 		const panelWidth = getSidePanelWidth();
 		const tocWidth = Math.min(280, window.innerWidth - 16);
 
-		// On small screens the open panel leaves no room for the floating TOC.
-		conversationDirectoryPanel.style.display =
-			isOpen && panelWidth + 20 + tocWidth + 8 > window.innerWidth ? 'none' : '';
+		// Hide the TOC until the panel has been opened and closed once, and on
+		// small screens while the open panel leaves no room for it.
+		const noRoomBesidePanel = isOpen && panelWidth + 20 + tocWidth + 8 > window.innerWidth;
+		conversationDirectoryPanel.style.display = !tocUnlocked || noRoomBesidePanel ? 'none' : '';
 
 		const savedPos = loadDirectoryPosition();
 		if (savedPos) return;
