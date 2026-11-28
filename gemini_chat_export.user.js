@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gemini Chat Export Extension
 // @namespace    http://tampermonkey.net/
-// @version      1.3.0
+// @version      1.3.1
 // @description  One-click export of Google Gemini / AI Studio web chat conversations to JSON / TXT / Markdown files, with in-conversation TOC navigation.
 // @author       sxuan
 // @match        https://gemini.google.com/app*
@@ -2133,7 +2133,7 @@ ${escapeMd(item.content)}
 	}
 
 	// --- Script initialization ---
-	console.log("Gemini_Chat_Export script (v1.3.0 - AI Studio support): waiting for page load (2.5 seconds)...");
+	console.log("Gemini_Chat_Export script (v1.3.1 - AI Studio support): waiting for page load (2.5 seconds)...");
 	startThemeSync();
 	setTimeout(createUI, 2500);
 

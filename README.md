@@ -2,7 +2,7 @@
 
 🚀 One-click export of chat conversations from the web versions of Google Gemini / AI Studio, with support for multiple formats (TXT/JSON/Markdown) and a smart navigation table of contents.
 
-**Current version: v1.3.0**
+**Current version: v1.3.1**
 
 ## ✨ Key Features
 
@@ -20,9 +20,9 @@
 ## 🛠️ Installation
 
 1. Install a userscript manager such as [Tampermonkey](https://www.tampermonkey.net/).
-2. Download and copy the contents of [gemini_chat_export.user.js](https://raw.githubusercontent.com/Sxuan-Coder/gemini_chat_export/main/gemini_chat_export.user.js).
-3. Create a new script in Tampermonkey and paste the code.
-4. Save and enable the script.
+2. Open the [raw userscript URL](https://raw.githubusercontent.com/Sxuan-Coder/gemini_chat_export/main/gemini_chat_export.user.js) and choose **Install** in your userscript manager.
+
+Installing from the URL (rather than pasting the code into a blank script) is what enables automatic updates. The script's `@updateURL` and `@downloadURL` point at GitHub, so when a new version is pushed to `main` with a higher `@version`, your userscript manager will offer to update it. GitHub's raw CDN may take a few minutes to reflect a push, and Tampermonkey checks for updates on its configured interval.
 
 ## 🧪 Development
 
@@ -36,7 +36,9 @@ npm run dev
 - AI Studio fixture: <http://localhost:5173/?aistudio>
 - `npm run check` runs a syntax check on the userscript.
 
-The export panel appears about 2.5 seconds after the page loads (the script's own startup delay). Downloads triggered by the export buttons go to your normal downloads folder. Set `PORT` to use a different port, e.g. `PORT=3000 npm run dev`.
+To publish a change, bump the `// @version` line in `gemini_chat_export.user.js` in the same commit; userscript managers ignore pushes whose version number hasn't changed.
+
+The export panel appears about 2.5 seconds after the page loads (the script's own startup delay). The **Download file** button saves to your normal downloads folder. Set `PORT` to use a different port, e.g. `PORT=3000 npm run dev`.
 
 For a more full-featured userscript toolchain with HMR and metadata generation, [vite-plugin-monkey](https://github.com/lisonge/vite-plugin-monkey) is another option, but it expects a Vite project rather than a single standalone file.
 
