@@ -2,7 +2,17 @@
 
 🚀 One-click export of chat conversations from the web versions of Google Gemini / AI Studio, with support for multiple formats (TXT/JSON/Markdown) and a smart navigation table of contents.
 
-**Current version: v1.3.1**
+**Current version: v1.3.2**
+
+## Install (Tampermonkey)
+
+Copy this URL and paste it into your browser (with Tampermonkey installed) to install:
+
+```text
+https://raw.githubusercontent.com/djsnipa1/gemini-exporter/main/gemini_chat_export.user.js
+```
+
+Or just open it directly: [Install gemini_chat_export.user.js](https://raw.githubusercontent.com/djsnipa1/gemini-exporter/main/gemini_chat_export.user.js)
 
 ## ✨ Key Features
 
@@ -20,9 +30,15 @@
 ## 🛠️ Installation
 
 1. Install a userscript manager such as [Tampermonkey](https://www.tampermonkey.net/).
-2. Open the [raw userscript URL](https://raw.githubusercontent.com/djsnipa1/gemini-exporter/main/gemini_chat_export.user.js) and choose **Install** in your userscript manager.
+2. Open the raw userscript URL and choose **Install** in your userscript manager:
 
-Installing from the URL (rather than pasting the code into a blank script) is what enables automatic updates. The script checks `@updateURL` on GitHub's raw `main` branch for a higher `@version`, then downloads the latest release asset via `@downloadURL`. When a new version is pushed to `main` and a matching release is published, your userscript manager will offer to update it. GitHub's raw CDN may take a few minutes to reflect a push, and Tampermonkey checks for updates on its configured interval.
+   ```text
+   https://raw.githubusercontent.com/djsnipa1/gemini-exporter/main/gemini_chat_export.user.js
+   ```
+
+   Direct link: [Install gemini_chat_export.user.js](https://raw.githubusercontent.com/djsnipa1/gemini-exporter/main/gemini_chat_export.user.js)
+
+Installing from this URL (rather than pasting the code into a blank script) is what enables automatic updates. The script's `@updateURL` and `@downloadURL` both point to the same raw file on `main`, so when `@version` is bumped and pushed to `main`, your userscript manager will detect the new version and offer to update it. GitHub's raw CDN may take a few minutes to reflect a push, and Tampermonkey checks for updates on its configured interval.
 
 ## 🧪 Development
 
@@ -38,19 +54,25 @@ npm run dev
 
 ### Releasing updates
 
-Userscript managers only prompt for an update when `@version` increases. To publish a change:
+Userscript managers only prompt for an update when `@version` increases. Both `@updateURL` and `@downloadURL` point to the raw `main` file, so publishing is just:
 
-1. Bump the `// @version` line in `gemini_chat_export.user.js` in the same commit as your changes.
-2. Push the commit to `main`.
-3. Create a tag and a GitHub release with the userscript attached (requires the [GitHub CLI](https://cli.github.com/)):
+1. Bump the `// @version` line in `gemini_chat_export.user.js` (same commit as your changes).
+2. Push to `main`.
+
+That's it — Tampermonkey will see the new version on `main` and download the same URL.
+
+```bash
+# after bumping @version and committing
+git push origin main
+```
+
+(Optional) You can still create a GitHub tag/release for history, but it's not required for updates:
 
 ```bash
 git tag -a vX.Y.Z -m "Release vX.Y.Z"
 git push origin vX.Y.Z
 gh release create vX.Y.Z gemini_chat_export.user.js --generate-notes
 ```
-
-Use the same version as `@version`, prefixed with `v` (for example `1.3.1` → `v1.3.1`). The script checks raw `main` for the version and downloads the file attached to the latest release.
 
 The export panel appears about 2.5 seconds after the page loads (the script's own startup delay). The **Download file** button saves to your normal downloads folder. Set `PORT` to use a different port, e.g. `PORT=3000 npm run dev`.
 
